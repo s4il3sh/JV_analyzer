@@ -34,7 +34,7 @@ The application also supports current columns, with device area used to convert 
 
 ## How to Use
 
-1. Download `jv-analyzer_10_mutipixel.html`.
+1. Download `jv-analyzer.html`.
 2. Open the HTML file in a modern web browser.
 3. Upload one or multiple measurement files.
 4. Select the appropriate voltage and current-density columns.
