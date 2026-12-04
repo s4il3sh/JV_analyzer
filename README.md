@@ -1,4 +1,4 @@
-# JV Analyzer – Perovskite Solar Cell Analysis
+# JV Analyzer – Solar Cell Analysis
 
 A browser-based tool for analyzing and comparing current density–voltage (J–V) measurements of solar cells. Designed for multi-pixel and multi-device analysis, it extracts key photovoltaic parameters, visualizes J–V characteristics, and performs diode-model fitting for both illuminated and dark measurements.
 
