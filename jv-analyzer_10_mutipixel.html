@@ -1,0 +1,1385 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JV Analyzer v8</title>
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<style>
+:root,[data-theme="light"]{
+  --bg:#f7f6f2;--surface:#f9f8f5;--surface2:#fbfbf9;--border:#d4d1ca;
+  --text:#28251d;--muted:#7a7974;--faint:#bab9b4;
+  --primary:#01696f;--primary-h:#0c4e54;--primary-hl:#cedcd8;
+  --success:#437a22;--warning:#964219;--error:#a12c7b;
+  --shadow:0 4px 16px oklch(0.2 0.01 80/0.10);
+}
+[data-theme="dark"]{
+  --bg:#171614;--surface:#1c1b19;--surface2:#201f1d;--border:#393836;
+  --text:#cdccca;--muted:#797876;--faint:#5a5957;
+  --primary:#4f98a3;--primary-h:#227f8b;--primary-hl:#313b3b;
+  --success:#6daa45;--warning:#bb653b;--error:#d163a7;
+  --shadow:0 4px 16px oklch(0 0 0/0.35);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-font-smoothing:antialiased;scroll-behavior:smooth}
+body{min-height:100dvh;font-family:'Satoshi',sans-serif;font-size:1rem;
+  color:var(--text);background:var(--bg);line-height:1.6}
+img,svg{display:block;max-width:100%}
+
+/* Layout */
+.topbar{display:flex;align-items:center;justify-content:space-between;
+  padding:0.75rem 1.5rem;background:var(--surface);
+  border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100;
+  box-shadow:var(--shadow)}
+.logo{display:flex;align-items:center;gap:0.6rem;font-weight:700;font-size:1.05rem;letter-spacing:-0.01em}
+.logo svg{color:var(--primary)}
+.toggle-btn{background:none;border:1px solid var(--border);border-radius:6px;
+  padding:0.3rem 0.5rem;cursor:pointer;color:var(--muted);transition:all 180ms ease;font-size:0.85rem}
+.toggle-btn:hover{color:var(--text);border-color:var(--primary)}
+
+.main{max-width:1100px;margin:0 auto;padding:2rem 1.5rem;display:flex;flex-direction:column;gap:2rem}
+
+/* Upload zone */
+.upload-zone{border:2px dashed var(--border);border-radius:12px;
+  padding:2.5rem;text-align:center;cursor:pointer;transition:all 220ms ease;
+  background:var(--surface)}
+.upload-zone:hover,.upload-zone.drag{border-color:var(--primary);background:var(--primary-hl)}
+.upload-zone .icon{font-size:2.5rem;margin-bottom:0.75rem;opacity:0.5}
+.upload-zone h3{font-size:1rem;font-weight:600;margin-bottom:0.25rem}
+.upload-zone p{font-size:0.85rem;color:var(--muted)}
+#file-input{display:none}
+
+/* Config row */
+.config-row{display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end}
+.field{display:flex;flex-direction:column;gap:0.3rem}
+.field label{font-size:0.8rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em}
+.field input,.field select{background:var(--surface);border:1px solid var(--border);
+  border-radius:6px;padding:0.45rem 0.7rem;color:var(--text);font-family:inherit;font-size:0.9rem;
+  transition:border-color 180ms}
+.field input:focus,.field select:focus{outline:none;border-color:var(--primary)}
+.field select{min-width:210px;max-width:320px;text-overflow:ellipsis}
+.btn{padding:0.5rem 1.25rem;border-radius:6px;font-weight:600;font-size:0.9rem;
+  cursor:pointer;border:none;transition:all 180ms ease}
+.btn-primary{background:var(--primary);color:#fff}
+.btn-primary:hover{background:var(--primary-h)}
+.btn-outline{background:none;border:1px solid var(--border);color:var(--text)}
+.btn-outline:hover{border-color:var(--primary);color:var(--primary)}
+
+/* Metrics cards */
+.metrics-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:1rem}
+.metric-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;
+  padding:1rem 1.2rem;display:flex;flex-direction:column;gap:0.25rem}
+.metric-card .label{font-size:0.75rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em}
+.metric-card .value{font-size:1.55rem;font-weight:700;color:var(--primary);letter-spacing:-0.02em;font-variant-numeric:tabular-nums}
+.metric-card .unit{font-size:0.75rem;color:var(--faint)}
+.metric-card.highlight{background:var(--primary-hl);border-color:var(--primary)}
+
+/* Chart */
+.chart-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;
+  padding:1.25rem;overflow:hidden}
+.chart-card h3{font-size:0.85rem;font-weight:600;color:var(--muted);text-transform:uppercase;
+  letter-spacing:0.07em;margin-bottom:1rem}
+.blk{display:flex;flex-direction:column;gap:2rem}
+#jv-chart,#jv-chart2,#dark-chart,#dark-fit-chart,#dark-n-chart,#hy-chart{width:100%;height:420px}
+.chip{display:inline-flex;align-items:center;gap:.4rem;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:.15rem .3rem .15rem .8rem;font-size:.8rem}
+.chip button{background:none;border:0;color:var(--muted);cursor:pointer;font-size:1rem;line-height:1;padding:0 .35rem}
+.chip button:hover{color:var(--error)}
+#assign-box input,#assign-box select,.mini-sel{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:.2rem .4rem;color:var(--text);font-family:inherit;font-size:.8rem}
+
+/* Data table */
+.table-wrap{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.table-wrap h3{font-size:0.85rem;font-weight:600;color:var(--muted);text-transform:uppercase;
+  letter-spacing:0.07em;padding:1rem 1.25rem;border-bottom:1px solid var(--border)}
+.table-scroll{overflow-x:auto;max-height:260px;overflow-y:auto}
+table{width:100%;border-collapse:collapse;font-size:0.85rem}
+th{background:var(--surface2);padding:0.6rem 1rem;text-align:left;font-weight:600;
+  color:var(--muted);font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;
+  position:sticky;top:0}
+td{padding:0.5rem 1rem;border-top:1px solid var(--border);font-variant-numeric:tabular-nums;color:var(--text)}
+tr:hover td{background:var(--surface2)}
+
+/* Note box */
+.note{background:var(--surface);border:1px solid var(--border);border-radius:8px;
+  padding:0.9rem 1.1rem;font-size:0.83rem;color:var(--muted);line-height:1.7}
+.note strong{color:var(--text)}
+.badge{display:inline-block;font-size:0.7rem;font-weight:700;padding:0.15rem 0.5rem;
+  border-radius:999px;text-transform:uppercase;letter-spacing:0.06em}
+.badge-ok{background:var(--success);color:#fff}
+.badge-warn{background:var(--warning);color:#fff}
+
+.check-item{display:flex;align-items:center;gap:0.4rem;font-size:0.85rem;cursor:pointer;user-select:none}
+.check-item input{accent-color:var(--primary);cursor:pointer}
+.check-item .swatch{width:10px;height:10px;border-radius:50%;flex:0 0 auto}
+
+.hidden{display:none}
+#results{display:none;flex-direction:column;gap:2rem}
+#error-box{display:none;background:#3b1a1a;border:1px solid var(--error);
+  border-radius:8px;padding:1rem;color:#e8a0c8;font-size:0.9rem}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="logo">
+    <svg width="26" height="26" viewBox="0 0 26 26" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="JV Analyzer">
+      <rect x="1" y="1" width="24" height="24" rx="6" stroke="currentColor" stroke-width="1.5"/>
+      <path d="M4 20 Q8 20 10 13 Q12 6 16 6 Q19 6 22 10" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <circle cx="16" cy="10.5" r="2" fill="currentColor" opacity="0.6"/>
+    </svg>
+    JV Analyzer
+  </div>
+  <button class="toggle-btn" id="theme-toggle" aria-label="Toggle theme">☀ Light</button>
+</header>
+
+<main class="main">
+
+  <!-- Upload -->
+  <div class="upload-zone" id="drop-zone" role="button" tabindex="0" aria-label="Upload JV data file">
+    <div class="icon">📂</div>
+    <h3>Click to upload or drag &amp; drop — one or several files</h3>
+    <p>Accepts .csv or .txt — comma or tab separated</p>
+    <p style="margin-top:0.4rem;font-size:0.8rem;color:var(--faint)">
+      Required: <strong>one Voltage (V)</strong> column and <strong>one or more Current Density (mA/cm²)</strong> columns — column pickers populate after upload
+    </p>
+    <input type="file" id="file-input" accept=".csv,.txt" multiple>
+  </div>
+
+  <div id="file-list" style="display:flex;flex-wrap:wrap;gap:.5rem"></div>
+
+  <!-- Config -->
+  <div class="config-row" id="config-row">
+    <div class="field">
+      <label>Incident Power (mW/cm²)</label>
+      <input type="number" id="pin-input" value="128.46698" min="1" step="1">
+    </div>
+    <div class="field">
+      <label>Device Area (cm²)</label>
+      <input type="number" id="area-input" value="0.0707" min="0.001" step="0.001">
+    </div>
+    <div class="field">
+      <label>Voltage Column</label>
+      <select id="vcol-select"><option value="-1">Auto-detect</option></select>
+    </div>
+    <div class="field">
+      <label>Current Column (I)</label>
+      <select id="icol-select"><option value="auto">Auto-detect</option><option value="none">None</option></select>
+    </div>
+    <div class="field">
+      <label>J unit in file</label>
+      <select id="junit-select">
+        <option value="auto">Auto (units row, else mA/cm²)</option>
+        <option value="mA">mA/cm²</option>
+        <option value="A">A/cm² (×1000)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>J sign convention</label>
+      <select id="jsign-select">
+        <option value="auto">Auto-detect</option>
+        <option value="neg">Negative at Jsc (standard)</option>
+        <option value="pos">Positive at Jsc (abs convention)</option>
+      </select>
+    </div>
+    <div class="field" style="justify-content:flex-end">
+      <label class="check-item" style="padding-bottom:0.5rem"><input type="checkbox" id="zoom-input" checked> Zoom Y to PV region</label>
+    </div>
+    <div class="field"><label>Dark fit T (K)</label><input type="number" id="temp-input" value="298.15" min="4" step="1" style="width:100px"></div>
+    <div class="field"><label>Dark fit V min (V)</label><input type="number" id="dvmin-input" value="0.1" step="0.05" style="width:100px"></div>
+    <div class="field"><label>Dark fit V max (V)</label><input type="number" id="dvmax-input" placeholder="auto" step="0.05" style="width:100px"></div>
+    <div class="field" style="justify-content:flex-end">
+      <button class="btn btn-primary" id="analyze-btn" disabled>Analyze</button>
+    </div>
+  </div>
+
+  <div class="field" id="jcol-field" style="display:none">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem">
+      <label style="margin:0">Columns for file: <select id="active-file" class="mini-sel" style="min-width:200px"></select> — Current Density (select one or more)</label>
+      <div style="display:flex;gap:0.5rem">
+        <button type="button" class="btn-outline" id="jcol-all" style="padding:0.2rem 0.6rem;border-radius:6px;font-size:0.75rem;cursor:pointer">Select all</button>
+        <button type="button" class="btn-outline" id="jcol-none" style="padding:0.2rem 0.6rem;border-radius:6px;font-size:0.75rem;cursor:pointer">Clear</button>
+      </div>
+    </div>
+    <div id="jcol-checks" style="display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;background:var(--surface);
+         border:1px solid var(--border);border-radius:8px;padding:0.8rem 1rem;margin-top:0.4rem"></div>
+  </div>
+
+  <details id="assign-wrap" style="display:none;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.5rem .9rem">
+    <summary id="assign-sum" style="cursor:pointer;font-size:.85rem;font-weight:600">Curve assignment</summary>
+    <div class="table-scroll" id="assign-box" style="margin-top:.6rem"></div>
+  </details>
+
+  <div id="error-box"></div>
+
+  <!-- Results -->
+  <div id="results">
+
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;flex-wrap:wrap">
+      <details id="var-pick" style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:0.5rem 0.9rem;min-width:260px">
+        <summary style="cursor:pointer;font-size:0.85rem;font-weight:600">Table variables (from header) ▾</summary>
+        <div id="var-list" style="display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;margin-top:0.6rem"></div>
+      </details>
+      <div style="display:flex;gap:.6rem;align-items:flex-start;flex-wrap:wrap">
+        <select id="split-select" class="mini-sel" title="Decouple the J–V plots into separate panels">
+          <option value="none">Plots: overlay all curves</option><option value="Pixel">Split plots by Pixel</option><option value="Scan">Split plots by Scan (F/R)</option>
+          <option value="Temperature">Split plots by Temperature</option><option value="Condition">Split plots by Condition</option><option value="Date">Split plots by Date</option>
+          <option value="Sun">Split plots by Sun</option><option value="File">Split plots by File</option><option value="curve">One plot per curve</option>
+        </select>
+        <details id="vis-pick" style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:0.5rem 0.9rem;min-width:200px;max-width:380px">
+          <summary style="cursor:pointer;font-size:0.85rem;font-weight:600">Visible curves ▾</summary>
+          <div id="vis-list" style="margin-top:0.6rem;display:flex;flex-direction:column;gap:.3rem;max-height:240px;overflow:auto"></div>
+        </details>
+        <button class="btn btn-outline" id="csv-btn">Download CSV</button>
+      </div>
+    </div>
+    <div id="light-block" class="blk">
+    <div class="metrics-grid" id="metrics-grid"></div>
+
+    <div class="table-wrap" id="compare-wrap">
+      <h3>Curve Comparison</h3>
+      <div class="note" id="param-note" style="border:0;border-bottom:1px solid var(--border);border-radius:0"></div>
+      <div class="table-scroll" id="compare-box"></div>
+    </div>
+
+    <div class="table-wrap" id="file-wrap" style="display:none">
+      <h3>Per-file summary</h3>
+      <div class="table-scroll" id="file-box"></div>
+    </div>
+
+    <div class="table-wrap" id="hy-wrap" style="display:none">
+      <h3>Hysteresis (Forward vs Reverse)</h3>
+      <div class="note" id="hy-sum" style="border:0;border-bottom:1px solid var(--border);border-radius:0"></div>
+      <div class="table-scroll" id="hy-box"></div>
+      <div style="padding:1rem 1.25rem"><select id="hy-select" class="mini-sel" style="margin-bottom:.5rem"></select><div id="hy-chart"></div></div>
+    </div>
+
+    <div class="chart-card">
+      <h3>J–V &amp; Power Density (J positive)</h3>
+      <div id="jv-chart"></div>
+    </div>
+
+    <div class="chart-card">
+      <h3>J–V (J negative → positive)</h3>
+      <div id="jv-chart2"></div>
+    </div>
+
+    <div class="table-wrap">
+      <h3 style="display:flex;align-items:center;justify-content:space-between;gap:1rem">
+        <span>Extracted Data Points</span>
+        <select id="detail-select" style="background:var(--surface);border:1px solid var(--border);
+          border-radius:6px;padding:0.3rem 0.6rem;color:var(--text);font-family:inherit;font-size:0.78rem;
+          text-transform:none;letter-spacing:normal;font-weight:500"></select>
+      </h3>
+      <div class="table-scroll">
+        <table id="data-table">
+          <thead><tr><th>#</th><th>Voltage (V)</th><th>J (mA/cm²)</th><th>|J| (mA/cm²)</th><th>P (mW/cm²)</th></tr></thead>
+          <tbody id="data-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="table-wrap" id="lfit-wrap">
+      <h3>Light fit — one-diode model (J<sub>ph</sub>, J<sub>0</sub>, n, R<sub>s</sub>, R<sub>sh</sub>)</h3>
+      <div class="table-scroll" id="lfit-box"></div>
+      <div style="padding:1rem 1.25rem"><select id="lfit-select" class="mini-sel" style="margin-bottom:.5rem"></select><div id="lfit-chart" style="width:100%;height:380px"></div></div>
+    </div>
+    </div>
+    <div id="dark-block" class="blk" style="display:none">
+      <div class="table-wrap"><h3>Dark Curves</h3><div class="table-scroll" id="dark-box"></div></div>
+      <div class="table-wrap"><h3>Diode-model fits (1-diode, 2-diode, Cheung)</h3><div class="table-scroll" id="dfit-box"></div></div>
+      <div class="chart-card"><h3>Dark J–V, all curves (semilog |J|)</h3><div id="dark-chart"></div></div>
+      <div class="chart-card"><h3 style="display:flex;justify-content:space-between;gap:1rem;align-items:center"><span>Model fit — selected dark curve</span><select id="dark-select" class="mini-sel"></select></h3><div id="dark-fit-chart"></div></div>
+      <div class="chart-card"><h3>Local ideality factor n(V)</h3><div id="dark-n-chart"></div></div>
+    </div>
+    <div class="note" id="method-note"></div>
+  </div>
+
+</main>
+
+<script>
+// ── Theme toggle ──────────────────────────────────────────────
+const root = document.documentElement;
+const themeBtn = document.getElementById('theme-toggle');
+let theme = 'dark';
+themeBtn.addEventListener('click', () => {
+  theme = theme === 'dark' ? 'light' : 'dark';
+  root.setAttribute('data-theme', theme);
+  themeBtn.textContent = theme === 'dark' ? '☀ Light' : '🌙 Dark';
+});
+
+
+// ── State ─────────────────────────────────────────────────────
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+const analyzeBtn = document.getElementById('analyze-btn');
+const errorBox = document.getElementById('error-box');
+const $ = id => document.getElementById(id);
+const fmt = (v, d=3) => (v === undefined || v === null || isNaN(v)) ? 'N/A' : v.toFixed(d);
+const sci = (v, d=2) => (v == null || isNaN(v)) ? 'N/A' : v.toExponential(d);
+const mean = arr => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : NaN;
+const sd = arr => arr.length > 1 ? Math.sqrt(arr.reduce((s,v)=>s+(v-mean(arr))**2,0)/(arr.length-1)) : NaN;
+const palette = ['#4f98a3','#fdab43','#a25fd6','#e2596b','#5fb87a','#d9a441','#5b8fd6','#c45fb0',
+                 '#76c08a','#d97e3e','#6f7fd9','#d65f8c','#4fb3a3','#c7a23e','#8a5fd6','#5fb0c4'];
+let files = [], activeUid = null, uidCounter = 0, ovr = {};
+let parsedData = { vary:{}, cons:{} };
+let lastCurves = [], lastDarks = [], lastHyst = [];
+
+function showError(msg) { errorBox.style.display = 'block'; errorBox.textContent = '⚠ ' + msg; }
+function hideError() { errorBox.style.display = 'none'; }
+const shortName = n => n.replace(/\.[^.]+$/, '').slice(0, 28);
+const activeFile = () => files.find(f => f.uid === activeUid);
+
+// ── Plot labels, titles, decoupling ───────────────────────────
+const SCANNAME = { F:'Forward', R:'Reverse' };
+function plotLabel(info, fb) {
+  info = info || {};
+  if (!info.Pixel && !info.Scan && !info.Condition) return fb || 'curve';
+  const v = parsedData.vary || {};
+  const p = [(info.Condition || '') + (info.Spectrum && v.Spectrum ? ' ' + info.Spectrum : '')];
+  if (info.Pixel) p.push('Pixel ' + info.Pixel);
+  if (info.Scan) p.push(SCANNAME[info.Scan] || info.Scan);
+  ['Temperature','Sun','Date','File','Sample','Stage','Range'].forEach(k => { if (v[k] && info[k]) p.push(info[k]); });
+  return p.filter(Boolean).join(' · ');
+}
+function varTitle() {
+  const v = parsedData.vary || {}, c = parsedData.cons || {};
+  const a = Object.entries(v).map(([k,x]) => `${k}: ${x.slice(0,4).join('/')}${x.length > 4 ? '…' : ''}`).join(', ');
+  const b = Object.entries(c).map(([k,x]) => `${k} ${x}`).join(', ');
+  return [a && 'Varying — ' + a, b && 'Constant — ' + b].filter(Boolean).join('  |  ');
+}
+if (typeof Plotly !== 'undefined') {            // every plot gets the header variables in its title
+  const np = Plotly.newPlot;
+  Plotly.newPlot = (id, tr, l, c) => {
+    l = l || {}; const own = l.title && (l.title.text || (typeof l.title === 'string' ? l.title : '')), vt = varTitle();
+    const text = [own, vt && `<span style="font-size:10px">${vt}</span>`].filter(Boolean).join('<br>');
+    l.title = { text, font:{size:12}, x:0.01, xanchor:'left' };
+    l.margin = Object.assign({}, l.margin, { t: text ? (own && vt ? 64 : 46) : 20 });
+    return np.call(Plotly, id, tr, l, c);
+  };
+}
+let hidden = new Set(), splitBy = 'none';
+const visible = a => a.filter(c => !hidden.has(c.key));
+function groupsOf(arr) {
+  if (splitBy === 'none') return [['', arr]];
+  const g = {}; arr.forEach(c => { const k = splitBy === 'curve' ? c.plot : ((c.info && c.info[splitBy]) || '—'); (g[k] = g[k] || []).push(c); });
+  return Object.entries(g);
+}
+function renderMulti(id, arr, draw) {
+  const box = $(id); try { Plotly.purge(box); } catch (e) {}
+  if (!arr.length) { box.style.height = 'auto'; box.innerHTML = '<div style="padding:2rem;color:var(--faint)">No visible curves — tick curves under “Visible curves”.</div>'; return; }
+  const gs = groupsOf(arr);
+  if (gs.length === 1) { box.innerHTML = ''; box.style.height = ''; draw(arr, id, splitBy === 'none' ? '' : `${splitBy}: ${gs[0][0]}`); return; }
+  box.style.height = 'auto';
+  box.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:1rem">${gs.map((g,i) => `<div id="${id}-s${i}" style="height:380px"></div>`).join('')}</div>`;
+  gs.forEach(([k, sub], i) => draw(sub, `${id}-s${i}`, splitBy === 'curve' ? k : `${splitBy}: ${k}`));
+}
+function refreshPlots() {
+  if (lastCurves.length) { renderChart(lastCurves, 'jv-chart', 'pv'); renderChart(lastCurves, 'jv-chart2', 'std'); }
+  if (lastDarks.length) plotDarkAll(lastDarks);
+}
+function buildVisPick(curves, darks) {
+  hidden = new Set();
+  const all = [...curves, ...darks];
+  $('vis-list').innerHTML = '<div style="display:flex;gap:.5rem;margin-bottom:.4rem"><button type="button" class="btn btn-outline" id="vis-all">All</button><button type="button" class="btn btn-outline" id="vis-none">None</button></div>' +
+    all.map(c => `<label class="check-item"><input type="checkbox" class="vis-check" value="${c.key}" checked><span class="swatch" style="background:${c.color}"></span>${c.plot}</label>`).join('');
+  const boxes = () => Array.from(document.querySelectorAll('.vis-check'));
+  const sync = () => { hidden = new Set(boxes().filter(x => !x.checked).map(x => x.value)); refreshPlots(); };
+  boxes().forEach(x => x.onchange = sync);
+  $('vis-all').onclick = () => { boxes().forEach(x => x.checked = true); sync(); };
+  $('vis-none').onclick = () => { boxes().forEach(x => x.checked = false); sync(); };
+}
+$('split-select').addEventListener('change', () => { splitBy = $('split-select').value; refreshPlots(); });
+
+// ── Multi-file upload ─────────────────────────────────────────
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') fileInput.click(); });
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag'); addFiles(Array.from(e.dataTransfer.files)); });
+fileInput.addEventListener('click', e => e.stopPropagation());   // input sits inside the drop zone: don't re-trigger its click
+fileInput.addEventListener('change', () => { addFiles(Array.from(fileInput.files)); fileInput.value = ''; });
+
+function readAsText(file) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = e => res(e.target.result); r.onerror = () => rej(new Error('read failed')); r.readAsText(file); });
+}
+async function addFiles(list) {
+  const errs = [];
+  for (const file of list) {
+    try {
+      const text = await readAsText(file);
+      parseHeaders(text);   // validates structure
+      const f = { uid: ++uidCounter, name: file.name, text, sel: { v:-1, i:'auto', ys:null } };
+      files.push(f); activeUid = f.uid;
+    } catch (err) { errs.push(`${file.name}: ${err.message}`); }
+  }
+  if (errs.length) showError('Could not load: ' + errs.join(' | ')); else hideError();
+  onFilesChanged();
+}
+function removeFile(uid) {
+  files = files.filter(f => f.uid !== uid);
+  Object.keys(ovr).forEach(k => { if (k.startsWith(uid + ':')) delete ovr[k]; });
+  if (activeUid === uid) activeUid = files.length ? files[0].uid : null;
+  onFilesChanged();
+}
+function onFilesChanged() {
+  analyzeBtn.disabled = !files.length;
+  dropZone.style.borderColor = files.length ? 'var(--success)' : '';
+  $('file-list').innerHTML = files.map(f => `<span class="chip">${f.name}<button type="button" data-rm="${f.uid}" aria-label="Remove ${f.name}">×</button></span>`).join('');
+  $('file-list').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => removeFile(+b.dataset.rm));
+  $('active-file').innerHTML = files.map(f => `<option value="${f.uid}"${f.uid === activeUid ? ' selected' : ''}>${f.name}</option>`).join('');
+  $('jcol-field').style.display = files.length ? 'flex' : 'none';
+  $('assign-wrap').style.display = files.length ? 'block' : 'none';
+  if (files.length) populateColSelects(parseHeaders(activeFile().text), activeFile().sel);
+  refreshAssign();
+}
+$('active-file').addEventListener('change', e => { activeUid = +e.target.value; populateColSelects(parseHeaders(activeFile().text), activeFile().sel); });
+
+// ── Header Preview ───────────────────────────────────────────
+function detectDelim(line) {
+  return line.includes('\t') ? '\t' : ',';
+}
+
+// Looks at the row(s) after the main header row and figures out how many
+// of them are non-numeric "metadata" rows (units, sub-labels, etc.) that
+// should be skipped before data starts.
+function detectMetaRows(lines, delim) {
+  let dataStart = 1;
+  // A row counts as metadata if every non-empty cell is non-numeric.
+  while (dataStart < lines.length && dataStart < 8) {
+    const row = lines[dataStart].split(delim).map(c => c.trim());
+    const nonEmpty = row.filter(c => c !== '');
+    if (nonEmpty.length === 0) break;
+    const looksNumeric = nonEmpty.every(c => !isNaN(parseFloat(c)) && isFinite(c));
+    if (looksNumeric) break;
+    dataStart++;
+  }
+  return dataStart;
+}
+
+// Build a friendly label per column using the header row plus any
+// metadata rows (e.g. units row, sub-label row like p1/p2/p3...).
+function buildColumnLabels(lines, delim, dataStart) {
+  const headers = lines[0].split(delim).map(h => h.trim().replace(/"/g, ''));
+  const metaRows = [];
+  for (let r = 1; r < dataStart; r++) {
+    metaRows.push(lines[r].split(delim).map(c => c.trim().replace(/"/g, '')));
+  }
+  const cleanUnit = s => s
+    .replace(/\\\+/g, '')          // strip stray "\+" escape artifacts
+    .replace(/\((\d+)\)/g, '^$1')  // (2) -> ^2 style exponent
+    .trim();
+  return headers.map((h, i) => {
+    const parts = [h].filter(Boolean);
+    metaRows.forEach(row => {
+      const v = cleanUnit(row[i] || '');
+      if (v && v !== h) parts.push(v);
+    });
+    return parts.length ? parts.join(' — ') : `Col ${i+1}`;
+  });
+}
+
+const FIELDS=['File','Pixel','Scan','Condition','Spectrum','Temperature','Sun','Date','Sample','Range'];
+
+// Header-name dictionary: RIT_Org_T1_D_296K_F_Dark_-1to1.5_20261014 -> fields
+function parseName(s){
+  s=String(s).trim();const t=s.split('_'),o={};let m;
+  const ci=t.findIndex(x=>/^(dark|light)$/i.test(x)||/^am\d(\.\d+)?g?$/i.test(x));
+  if(ci<0){
+    m=/^(dark|light)[-\s]+([A-Za-z])\s+([FR])$/i.exec(s);   // "Dark-A F" style labels
+    if(m){o.Condition=m[1][0].toUpperCase()+m[1].slice(1).toLowerCase();o.Pixel=m[2].toUpperCase();o.Scan=m[3].toUpperCase();}
+    return Object.keys(o).length?o:null;
+  }
+  const used=new Set([ci]);
+  if(ci>0&&/^[FR]$/i.test(t[ci-1])){o.Scan=t[ci-1].toUpperCase();used.add(ci-1);}   // F/R sits right before Dark/AM
+  o.Condition=t.some(x=>/^dark$/i.test(x))?'Dark':'Light';
+  if(/^am/i.test(t[ci]))o.Spectrum=t[ci].toUpperCase();
+  t.forEach((x,i)=>{
+    if(used.has(i))return;
+    if(/^[A-Za-z]$/.test(x))o.Pixel=x.toUpperCase();
+    else if((m=/^(\d+(?:\.\d+)?)K$/i.exec(x)))o.Temperature=(+m[1])+' K';
+    else if(/^RT$/i.test(x))o.Temperature='RT';
+    else if(/^am\d(\.\d+)?g?$/i.test(x))o.Spectrum=x.toUpperCase();
+    else if(/^\d*\.?\d+suns?$/i.test(x))o.Sun=x.toLowerCase();
+    else if(/^-?\d*\.?\d+to-?\d*\.?\d+$/i.test(x))o.Range=x;
+    else if(/^\d{8}$/.test(x))o.Date=x;
+    else if(/^T\d+$/i.test(x))o.Sample=x.toUpperCase();
+  });
+  return o;
+}
+function roleOf(h){
+  h=h.toLowerCase().replace(/[\s_]/g,'');
+  if(!h)return 'blank';
+  if(h.includes('abscurrentdensity'))return 'absJ';
+  if(h.includes('currentdensity')||h==='j'||/^j[\(\[]/.test(h)||h.includes('jsc'))return 'J';
+  if(h.includes('abscurrent'))return 'absI';
+  if(h.includes('current'))return 'I';
+  if(h.includes('volt')||h==='v')return 'V';
+  return 'other';
+}
+function mkTag(i){return i?[(i.Condition||'')+(i.Spectrum?' '+i.Spectrum:'')+(i.Pixel?'-'+i.Pixel:'')+(i.Scan?' '+i.Scan:''),i.Temperature].filter(Boolean).join(' · '):'';}
+function colMeta(lines,delim,ds){
+  const rows=[];
+  for(let r=0;r<ds;r++)rows.push(lines[r].split(delim).map(c=>c.trim().replace(/"/g,'')));
+  return rows[0].map((head,i)=>{
+    const cells=rows.slice(1).map(r=>r[i]||'').filter(Boolean);
+    let info=null,name='';
+    cells.concat(head).forEach(c=>{const p=parseName(c);if(p&&(!info||Object.keys(p).length>Object.keys(info).length)){info=p;name=c;}});
+    const unit=cells.some(c=>/ma\s*\/\s*cm/i.test(c))?'mA/cm²':cells.some(c=>/(^|[^m])a\s*\/\s*cm/i.test(c))?'A/cm²':cells.some(c=>/^mA$/i.test(c))?'mA':'';
+    return {i,head,role:roleOf(head),info,name,unit,tag:mkTag(info)};
+  });
+}
+
+function parseHeaders(text) {
+  const lines = text.trim().split(/\r?\n/).filter(l => l.trim());
+  const delim = detectDelim(lines[0]);
+  const ds = detectMetaRows(lines, delim);
+  const meta = colMeta(lines, delim, ds);
+  const rl = r => meta.filter(m => m.role === r).map(m => m.i);
+  let vIdx = rl('V')[0] ?? -1;
+  const jIdxs = rl('J').length ? rl('J') : rl('absJ');      // abs-J only when no plain J exists
+  const iIdxs = rl('I').length ? rl('I') : rl('absI');
+  if (vIdx === -1 && !jIdxs.length && !iIdxs.length && meta.length >= 2) { vIdx = 0; jIdxs.push(1); }
+  if (vIdx === -1 && (jIdxs.length || iIdxs.length)) vIdx = meta.findIndex(m => !jIdxs.includes(m.i) && !iIdxs.includes(m.i));
+  return { meta, headers: meta.map(m => m.head), vIdx, jIdxs, iIdxs, dataStart: ds };
+}
+
+const colOpt = m => `<option value="${m.i}">Col ${m.i+1}: ${m.head || '(blank)'}${m.unit ? ' [' + m.unit + ']' : ''}${m.tag ? ' — ' + m.tag : ''}</option>`;
+function fillSel(id, first, roles, meta) {
+  const a = meta.filter(m => roles.includes(m.role)), b = meta.filter(m => !roles.includes(m.role));
+  document.getElementById(id).innerHTML = first
+    + (a.length ? `<optgroup label="Detected columns">${a.map(colOpt).join('')}</optgroup>` : '')
+    + `<optgroup label="All other columns">${b.map(colOpt).join('')}</optgroup>`;
+}
+
+
+function populateColSelects(p, sel) {
+  const meta = p.meta;
+  fillSel('vcol-select', '<option value="-1">Auto-detect (voltage matched to each curve)</option>', ['V'], meta);
+  fillSel('icol-select', '<option value="auto">Auto-detect (used only if no J column)</option><option value="none">None</option>', ['I','absI'], meta);
+  $('vcol-select').value = String(sel.v); $('icol-select').value = String(sel.i);
+  const jSel = $('jcol-checks'); jSel.innerHTML = '';
+  const isJ = new Set(sel.ys && sel.ys.length ? sel.ys : p.jIdxs);
+  const list = p.jIdxs.length ? meta.filter(m => ['J','absJ'].includes(m.role)) : meta.filter(m => m.i !== p.vIdx);
+  list.forEach((m, n) => {
+    const color = p.jIdxs.length ? palette[n % palette.length] : '#797876';
+    jSel.innerHTML += `<label class="check-item"><input type="checkbox" class="jcol-check" value="${m.i}"${isJ.has(m.i) ? ' checked' : ''}>
+      <span class="swatch" style="background:${color}"></span>Col ${m.i+1}: ${m.head}${m.tag ? ' — ' + m.tag : ''}</label>`;
+  });
+}
+function readSel() {
+  const f = activeFile(); if (!f) return;
+  f.sel = { v: parseInt($('vcol-select').value), i: $('icol-select').value,
+            ys: Array.from(document.querySelectorAll('.jcol-check:checked')).map(c => +c.value) };
+  refreshAssign();
+}
+$('vcol-select').addEventListener('change', readSel);
+$('icol-select').addEventListener('change', readSel);
+$('jcol-checks').addEventListener('change', readSel);
+$('jcol-all').addEventListener('click', () => { document.querySelectorAll('.jcol-check').forEach(c => c.checked = true); readSel(); });
+$('jcol-none').addEventListener('click', () => { document.querySelectorAll('.jcol-check').forEach(c => c.checked = false); readSel(); });
+['junit-select','jsign-select','area-input'].forEach(id => $(id).addEventListener('change', refreshAssign));
+
+// ── CSV parser (per file) ─────────────────────────────────────
+function parseCSV(text, sel) {
+  const lines = text.trim().split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 3) throw new Error('File has too few lines');
+  const delim = detectDelim(lines[0]);
+  const ds = detectMetaRows(lines, delim);
+  const meta = colMeta(lines, delim, ds);
+  const labels = buildColumnLabels(lines, delim, ds);
+  const headers = meta.map(m => m.head);
+  const area = parseFloat($('area-input').value) || 0.0707;
+  const vSel = sel.v, iSel = sel.i;
+  const jU = $('junit-select').value;
+  const auto = parseHeaders(text);
+
+  let ys = (sel.ys || []).slice();
+  if (/^\d+$/.test(iSel) && !ys.includes(+iSel)) ys.push(+iSel);
+  if (!ys.length) ys = auto.jIdxs.length ? auto.jIdxs.slice() : (iSel !== 'none' ? auto.iIdxs.slice() : []);
+  if (!ys.length) throw new Error(`Cannot find any current / current density columns. Headers: ${headers.join(', ')}. Select columns manually.`);
+
+  const vCols = meta.filter(m => m.role === 'V').map(m => m.i);
+  const pickV = idx => {
+    if (vSel >= 0) return vSel;
+    const m = meta[idx];
+    let c = vCols.find(v => m.name && meta[v].name === m.name);
+    if (c === undefined && m.info && m.info.Range) c = vCols.find(v => meta[v].info && meta[v].info.Range === m.info.Range);
+    if (c === undefined) { const left = vCols.filter(v => v < idx); c = left.length ? left[left.length-1] : vCols[0]; }
+    return c === undefined ? (auto.vIdx >= 0 ? auto.vIdx : -1) : c;
+  };
+  const curves = ys.map(idx => {
+    const m = meta[idx], isI = m.role === 'I' || m.role === 'absI';
+    const fct = isI ? (m.unit === 'mA' ? 1/area : 1000/area) : ((jU === 'A' || (jU === 'auto' && m.unit === 'A/cm²')) ? 1000 : 1);
+    return { idx, m, vIdx: pickV(idx), f: fct, V: [], values: [], info: m.info, name: m.name, idxLabel: labels[idx] };
+  });
+  if (curves.some(c => c.vIdx < 0)) throw new Error(`Cannot find Voltage column. Headers: ${headers.join(', ')}`);
+  for (let i = ds; i < lines.length; i++) {
+    const cols = lines[i].split(delim).map(c => c.replace(/"/g, ''));
+    curves.forEach(c => {
+      const v = parseFloat(cols[c.vIdx]), j = parseFloat(cols[c.idx]);
+      if (!isNaN(v) && !isNaN(j)) { c.V.push(v); c.values.push(j * c.f); }
+    });
+  }
+  const ok = curves.filter(c => c.V.length >= 5);
+  if (!ok.length) throw new Error('Selected columns contain too few valid numeric rows.');
+  const vary = {};
+  FIELDS.forEach(k => { const s = [...new Set(ok.filter(c => c.info && c.info[k]).map(c => c.info[k]))]; if (s.length > 1) vary[k] = s; });
+  ok.forEach(c => {
+    c.label = c.info ? (mkTag({Condition:c.info.Condition, Pixel:c.info.Pixel, Scan:c.info.Scan})
+      + ['Spectrum','Temperature','Sun','Date','Sample','Range'].filter(k => vary[k] && c.info[k]).map(k => ' · ' + c.info[k]).join('')) : c.idxLabel;
+  });
+  return { jColumns: ok, headers, meta };
+}
+
+// ── Curve classification helpers (work without header names) ──
+// A sweep that goes up then down (or down then up) in ONE column is split into F and R halves.
+function splitSweep(V, J) {
+  const N = V.length;
+  const dirOf = (a, b) => V[b] >= V[a] ? 'F' : 'R';
+  let imax = 0, imin = 0;
+  V.forEach((v, i) => { if (v > V[imax]) imax = i; if (v < V[imin]) imin = i; });
+  const rng = V[imax] - V[imin], min = 5;
+  const sl = (a, b) => ({ V: V.slice(a, b + 1), J: J.slice(a, b + 1) });
+  if (imax >= min && N - 1 - imax >= min && V[0] < V[imax] - 0.3*rng && V[N-1] < V[imax] - 0.3*rng)
+    return [{ ...sl(0, imax), scan:'F' }, { ...sl(imax, N-1), scan:'R' }];
+  if (imin >= min && N - 1 - imin >= min && V[0] > V[imin] + 0.3*rng && V[N-1] > V[imin] + 0.3*rng)
+    return [{ ...sl(0, imin), scan:'R' }, { ...sl(imin, N-1), scan:'F' }];
+  return [{ V, J, scan: dirOf(0, N-1) }];
+}
+// Dark guess from data: almost no current at 0 V compared with the largest |J|
+function guessDark(V, J) {
+  const ix = V.map((_,i)=>i).sort((a,b)=>V[a]-V[b]);
+  const Vs = ix.map(i=>V[i]), Js = ix.map(i=>J[i]);
+  if (Vs[0] > 0 || Vs[Vs.length-1] < 0) return false;
+  const j0 = Math.abs(linearInterp(Vs, Js, 0)), jm = Math.max(...Js.map(Math.abs));
+  return j0 < 0.02*jm && j0 < 0.5;
+}
+
+function buildEntries() {
+  const out = [], errs = [], multi = files.length > 1;
+  files.forEach(f => {
+    let p; try { p = parseCSV(f.text, f.sel); } catch (e) { errs.push(`${f.name}: ${e.message}`); return; }
+    const sn = shortName(f.name);
+    p.jColumns.forEach(jc => {
+      const named = !!(jc.info && jc.info.Scan);
+      const segs = named ? [{ V: jc.V, J: jc.values, scan: jc.info.Scan }] : splitSweep(jc.V, jc.values);
+      segs.forEach((sg, k) => {
+        const id = `${f.uid}:${jc.idx}:${k}`, o = ovr[id] || {};
+        const info = Object.assign({}, jc.info || {}); if (multi) info.File = sn;
+        const condGuess = (jc.info && jc.info.Condition) || (guessDark(sg.V, sg.J) ? 'Dark' : 'Light');
+        const cond = (o.cond && o.cond !== 'auto') ? o.cond : condGuess;
+        const scan = (o.scan && o.scan !== 'auto') ? o.scan : sg.scan;
+        info.Condition = cond; info.Scan = scan;
+        const base = jc.label + (segs.length > 1 ? ' ' + sg.scan : '');
+        out.push({ id, uid: f.uid, file: sn, named: !!jc.info, splitId: segs.length > 1 ? `${f.uid}:${jc.idx}` : null,
+          label: (multi ? sn + ' · ' : '') + base, info, V: sg.V, J: sg.J, condGuess, cond, scanGuess: sg.scan, scan, o });
+      });
+    });
+  });
+  // pairing groups for hysteresis
+  let pend = null, pc = 0;
+  out.forEach(e => {
+    if (e.cond === 'Dark') { e.groupAuto = ''; e.group = ''; return; }
+    if (e.splitId) e.groupAuto = e.splitId;
+    else if (e.named) e.groupAuto = e.uid + '|' + FIELDS.filter(k => k !== 'Scan' && k !== 'File' && k !== 'Condition').map(k => e.info[k] || '').join('|');
+    else if (pend && pend.uid === e.uid && pend.scan !== e.scan) { e.groupAuto = pend.groupAuto; pend = null; }
+    else { e.groupAuto = `${e.uid}|pair${++pc}`; pend = e; }
+    e.group = (e.o.group && e.o.group.trim()) ? e.o.group.trim() : e.groupAuto;
+  });
+  const scansIn = {}; out.forEach(e => { if (e.group) (scansIn[e.group] = scansIn[e.group] || new Set()).add(e.scan); });
+  const looseKey = e => e.uid + '|L|' + ['Pixel','Temperature','Spectrum','Sun','Range','File'].map(k => e.info[k] || '').join('|');
+  const lone = {}; out.filter(e => e.group && e.named && !(e.o.group && e.o.group.trim()) && scansIn[e.group].size < 2)
+    .forEach(e => (lone[looseKey(e)] = lone[looseKey(e)] || { F:[], R:[] })[e.scan === 'R' ? 'R' : 'F'].push(e));
+  Object.entries(lone).forEach(([k, g]) => { for (let i = 0; i < Math.min(g.F.length, g.R.length); i++) g.F[i].group = g.R[i].group = `${k}|#${i}`; });
+  out.forEach((e, n) => e.color = palette[n % palette.length]);
+  const vary = {}, cons = {};
+  FIELDS.forEach(k => { const s = [...new Set(out.filter(e => e.info[k]).map(e => e.info[k]))]; if (s.length > 1) vary[k] = s; else if (s.length === 1) cons[k] = s[0]; });
+  parsedData = { vary, cons };
+  return { entries: out, errs };
+}
+
+// ── Curve assignment table ────────────────────────────────────
+function refreshAssign() {
+  if (!files.length) { $('assign-box').innerHTML = ''; return; }
+  const { entries, errs } = buildEntries();
+  const nD = entries.filter(e => e.cond === 'Dark').length;
+  $('assign-sum').textContent = `Curve assignment — ${files.length} file(s), ${entries.length} curve(s): ${entries.length - nD} light, ${nD} dark`;
+  const opt = (v, cur, lab) => `<option value="${v}"${cur === v ? ' selected' : ''}>${lab}</option>`;
+  $('assign-box').innerHTML = (errs.length ? `<div class="note" style="color:var(--error)">${errs.join('<br>')}</div>` : '') +
+    '<table><thead><tr><th>Curve</th><th>Type</th><th>Scan</th><th>Hysteresis pair (group)</th></tr></thead><tbody>' +
+    entries.map(e => `<tr><td><span class="swatch" style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${e.color};margin-right:.5rem"></span>${e.label}</td>
+      <td><select data-id="${e.id}" data-k="cond">${opt('auto', e.o.cond || 'auto', 'Auto (' + e.condGuess + ')')}${opt('Light', e.o.cond, 'Light')}${opt('Dark', e.o.cond, 'Dark')}</select></td>
+      <td><select data-id="${e.id}" data-k="scan">${opt('auto', e.o.scan || 'auto', 'Auto (' + e.scanGuess + ')')}${opt('F', e.o.scan, 'F (Jsc→Voc)')}${opt('R', e.o.scan, 'R (Voc→Jsc)')}</select></td>
+      <td>${e.cond === 'Dark' ? '—' : `<input data-id="${e.id}" data-k="group" value="${e.o.group || ''}" placeholder="${e.groupAuto.replace(/"/g,'')}" style="width:100%;min-width:140px">`}</td></tr>`).join('') + '</tbody></table>';
+  $('assign-box').querySelectorAll('[data-id]').forEach(el => el.onchange = () => {
+    (ovr[el.dataset.id] = ovr[el.dataset.id] || {})[el.dataset.k] = el.value; refreshAssign();
+  });
+}
+
+// ── Analysis button ───────────────────────────────────────────
+analyzeBtn.addEventListener('click', () => {
+  if (!files.length) return;
+  try {
+    hideError();
+    const Pin = parseFloat($('pin-input').value) || 128.46698;
+    const area = parseFloat($('area-input').value) || 0.0707;
+    const signMode = $('jsign-select').value;
+    const dopt = { T: parseFloat($('temp-input').value) || 298.15, vmin: parseFloat($('dvmin-input').value), vmax: parseFloat($('dvmax-input').value) };
+    if (isNaN(dopt.vmin)) dopt.vmin = 0.1;
+    const { entries, errs } = buildEntries();
+    const curves = [], darks = [];
+    entries.forEach(e => {
+      try {
+        if (e.cond === 'Dark') darks.push({ key: e.id, plot: plotLabel(e.info, e.label), label: e.label, color: e.color, info: e.info, file: e.file, result: analyzeDark(e.V, e.J, e.info, dopt) });
+        else curves.push({ key: e.id, plot: plotLabel(e.info, e.label), label: e.label, color: e.color, info: e.info, file: e.file, scan: e.scan, group: e.group, result: analyzeJV(e.V, e.J, Pin, signMode, area) });
+      } catch (err) { errs.push(`${e.label}: ${err.message}`); }
+    });
+    if (!curves.length && !darks.length) throw new Error('No curve could be analyzed. ' + errs.join(' | '));
+    renderResults(curves, darks, Pin);
+    $('results').style.display = 'flex';
+    if (errs.length) showError(`${errs.length} item(s) skipped — ${errs.join(' | ')}`);
+  } catch (err) { showError('Analysis error: ' + err.message); }
+});
+// ── Core analysis ─────────────────────────────────────────────
+function analyzeJV(V_in, J_in, Pin, signMode, area) {
+  // Sort ascending by voltage
+  const idx = V_in.map((_,i)=>i).sort((a,b) => V_in[a]-V_in[b]);
+  const V = idx.map(i => V_in[i]);
+  let J = idx.map(i => J_in[i]);
+
+  // Determine sign convention
+  // Standard: J is negative at Jsc (photocurrent), crosses zero at Voc
+  // AbsCurrentDensity: J is positive throughout
+  let jAtZeroV = linearInterp(V, J, 0.0);
+  let usePositive = false;
+
+  if (signMode === 'pos') {
+    usePositive = true;
+  } else if (signMode === 'neg') {
+    usePositive = false;
+  } else {
+    // Auto: if J at V=0 is negative -> standard convention; if positive -> abs convention
+    // Check median J in reverse bias region
+    const revJ = J.filter((_,i) => V[i] < 0);
+    const medRevJ = revJ.length > 0 ? revJ.reduce((a,b)=>a+b,0)/revJ.length : jAtZeroV;
+    usePositive = medRevJ > 0;
+  }
+
+  // Convert to "J_pv" = positive in power-generating quadrant
+  // If data is already abs (positive), J_pv = J as-is
+  // If data is standard (negative at Jsc), J_pv = -J
+  const J_pv = usePositive ? [...J] : J.map(j => -j);
+
+  // Jsc: |J| at V=0 (interpolated)
+  const Jsc = Math.abs(linearInterp(V, J_pv, 0.0));
+
+  // Voc: voltage where J_pv = 0 (crosses from positive to negative as V increases)
+  // Find bracketing indices
+  let Voc = NaN;
+  for (let i = 0; i < V.length - 1; i++) {
+    if (J_pv[i] >= 0 && J_pv[i+1] <= 0) {
+      // Linear interpolation between bracketing points
+      const frac = J_pv[i] / (J_pv[i] - J_pv[i+1]);
+      Voc = V[i] + frac * (V[i+1] - V[i]);
+      break;
+    }
+  }
+  if (isNaN(Voc)) throw new Error('Cannot find Voc — J does not cross zero. Check sign convention.');
+
+  // MPP using cubic spline on the power-generating quadrant (0 < V < Voc, J_pv > 0)
+  const pqMask = V.map((v,i) => v > 0 && v < Voc && J_pv[i] > 0);
+  const Vpq = V.filter((_,i) => pqMask[i]);
+  const Jpq = J_pv.filter((_,i) => pqMask[i]);
+
+  if (Vpq.length < 3) throw new Error('Too few data points in power quadrant for MPP extraction.');
+
+  // Build natural cubic spline
+  const spline = buildCubicSpline(Vpq, Jpq);
+
+  // Fine grid search for MPP (1000 points)
+  const Vmin = Vpq[0], Vmax = Vpq[Vpq.length-1];
+  let Pmax = -Infinity, Vmp = NaN, Jmp_val = NaN;
+  const nGrid = 2000;
+  for (let k = 0; k <= nGrid; k++) {
+    const v = Vmin + (k/nGrid) * (Vmax - Vmin);
+    const j = evalSpline(spline, Vpq, v);
+    const p = v * j;
+    if (p > Pmax) { Pmax = p; Vmp = v; Jmp_val = j; }
+  }
+
+  const FF = Pmax / (Voc * Jsc);
+  const PCE = (Pmax / Pin) * 100;
+  // Pmax in Watts (absolute) = power density (mW/cm²) × device area (cm²) / 1000
+  const Pmax_W = (Pmax * area) / 1000.0;
+
+  // Rs: |dV/dJ| near Voc (using two points bracketing zero in J_pv)
+  // Find the two points where J_pv brackets zero
+  let Rs = NaN;
+  for (let i = 0; i < V.length - 1; i++) {
+    if (J_pv[i] >= 0 && J_pv[i+1] <= 0) {
+      const dV = V[i+1] - V[i];
+      // Convert J from mA/cm^2 to A/cm^2 for correct Ohm·cm^2 units
+      const dJ = (J_pv[i+1] - J_pv[i]) / 1000.0;
+      Rs = Math.abs(dV / dJ);
+      break;
+    }
+  }
+
+  // Rsh: |dV/dJ| near V=0 (short-circuit region, linear fit)
+  // Use points in range -0.2V to +0.1V for linear fit
+  const rshV = [], rshJ = [];
+  for (let i = 0; i < V.length; i++) {
+    if (V[i] >= -0.25 && V[i] <= 0.1) {
+      rshV.push(V[i]);
+      rshJ.push(J_pv[i] / 1000.0); // A/cm^2
+    }
+  }
+  let Rsh = NaN;
+  if (rshV.length >= 2) {
+    const {slope} = linearFit(rshV, rshJ);
+    // slope = dJ/dV (A/cm^2 per V) -> Rsh = -1/slope (negative because J_pv decreases with V)
+    Rsh = -1.0 / slope;
+  }
+
+  // Power curve for plotting
+  const Vplot = [], Pplot = [];
+  for (let k = 0; k <= 500; k++) {
+    const v = V[0] + (k/500)*(V[V.length-1]-V[0]);
+    if (v > Vmin && v < Vmax) {
+      const j = evalSpline(spline, Vpq, v);
+      Vplot.push(v);
+      Pplot.push(v * Math.max(0, j));
+    }
+  }
+
+  return { V, J_pv, J_raw: J, Jsc, Voc, FF, PCE, Pmax, Pmax_W, area, Vmp, Jmp: Jmp_val, Rs, Rsh, Pin,
+           usePositive, Vplot, Pplot };
+}
+
+// ── Cubic Spline ──────────────────────────────────────────────
+function buildCubicSpline(x, y) {
+  const n = x.length;
+  const h = [], alpha = [], l = [], mu = [], z = [], c = [], b = [], d = [];
+  for (let i = 0; i < n-1; i++) h[i] = x[i+1]-x[i];
+  for (let i = 1; i < n-1; i++)
+    alpha[i] = (3/h[i])*(y[i+1]-y[i]) - (3/h[i-1])*(y[i]-y[i-1]);
+  l[0]=1; mu[0]=0; z[0]=0;
+  for (let i=1; i<n-1; i++) {
+    l[i]=2*(x[i+1]-x[i-1])-h[i-1]*mu[i-1];
+    mu[i]=h[i]/l[i];
+    z[i]=(alpha[i]-h[i-1]*z[i-1])/l[i];
+  }
+  l[n-1]=1; z[n-1]=0; c[n-1]=0;
+  for (let j=n-2; j>=0; j--) {
+    c[j]=z[j]-mu[j]*c[j+1];
+    b[j]=(y[j+1]-y[j])/h[j]-h[j]*(c[j+1]+2*c[j])/3;
+    d[j]=(c[j+1]-c[j])/(3*h[j]);
+  }
+  return {a:y, b, c, d};
+}
+
+function evalSpline(sp, x, xi) {
+  const n = x.length-1;
+  let i = 0;
+  for (let k=0; k<n-1; k++) if (xi >= x[k]) i=k;
+  const dx = xi - x[i];
+  return sp.a[i] + sp.b[i]*dx + sp.c[i]*dx*dx + sp.d[i]*dx*dx*dx;
+}
+
+function linearInterp(x, y, xi) {
+  if (xi <= x[0]) return y[0] + (xi-x[0])*(y[1]-y[0])/(x[1]-x[0]);
+  if (xi >= x[x.length-1]) return y[y.length-1];
+  for (let i=0; i<x.length-1; i++) {
+    if (xi >= x[i] && xi <= x[i+1]) {
+      const t = (xi-x[i])/(x[i+1]-x[i]);
+      return y[i] + t*(y[i+1]-y[i]);
+    }
+  }
+  return NaN;
+}
+
+function linearFit(x, y) {
+  const n = x.length;
+  const sx = x.reduce((a,b)=>a+b,0), sy = y.reduce((a,b)=>a+b,0);
+  const sxx = x.reduce((a,b,i)=>a+b*b,0);
+  const sxy = x.reduce((a,b,i)=>a+b*y[i],0);
+  const slope = (n*sxy - sx*sy)/(n*sxx - sx*sx);
+  const intercept = (sy - slope*sx)/n;
+  return {slope, intercept};
+}
+
+// Sortable table: click a header to sort ascending, click again for descending
+const sortState = {};
+function drawTable(id, cols, rows) {
+  const box = $(id), st = sortState[id] || (sortState[id] = {k:null, d:1});
+  const rs = rows.slice();
+  if (st.k) rs.sort((a,b) => {
+    const x = a[st.k], y = b[st.k];
+    const c = (typeof x === 'number' && typeof y === 'number') ? ((isNaN(x)?1e300:x) - (isNaN(y)?1e300:y)) : String(x ?? '').localeCompare(String(y ?? ''), undefined, {numeric:true});
+    return st.d * c;
+  });
+  let prev = null;
+  box.innerHTML = '<table><thead><tr>' + cols.map(c => `<th data-k="${c.k}" style="cursor:pointer;white-space:nowrap${c.v ? ';color:var(--warning)' : ''}">${c.h}${st.k === c.k ? (st.d > 0 ? ' ▲' : ' ▼') : ' ⇅'}</th>`).join('') + '</tr></thead><tbody>' +
+    rs.map(r => {
+      const tr = `<tr${r._hl ? ' style="background:var(--primary-hl)"' : ''}>` + cols.map(c => {
+        const chg = c.v && prev && (prev[c.k] ?? '—') !== (r[c.k] ?? '—');
+        return `<td${chg ? ' style="font-weight:700;color:var(--warning)"' : ''}>${c.f ? c.f(r) : (r[c.k] ?? '—')}</td>`;
+      }).join('') + '</tr>';
+      prev = r; return tr;
+    }).join('') + '</tbody></table>';
+  box.querySelectorAll('th').forEach(th => th.onclick = () => { const k = th.dataset.k; st.d = st.k === k ? -st.d : 1; st.k = k; drawTable(id, cols, rows); });
+}
+const mc = (k, h, d) => ({k, h, f: r => fmt(r[k], d)});
+const labelCol = {k:'label', h:'Curve', f: r => `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${r.color};margin-right:0.5rem"></span>${r.label}${r._hl ? ' <span class="badge badge-ok">best</span>' : ''}`};
+const varDefs = () => varCols().map(k => ({k, h:k, v:true}));
+
+const card = (label, value, unit, hl) =>
+  `<div class="metric-card${hl ? ' highlight' : ''}"><div class="label">${label}</div><div class="value">${value}</div><div class="unit">${unit || ''}</div></div>`;
+
+// Summary cards: order PCE, FF, Jsc, Voc, then the rest
+function renderSummaryMetrics(curves) {
+  const grid = document.getElementById('metrics-grid');
+  const n = curves.length;
+  const best = curves.reduce((a,b) => (b.result.PCE > a.result.PCE ? b : a), curves[0]);
+  if (n === 1) { grid.innerHTML = metricCardsHTML(best.result); return; }
+  const av = k => mean(curves.map(c => c.result[k]));
+  grid.innerHTML =
+    card(`Best PCE — ${best.label}`, fmt(best.result.PCE,2), '%', 1) +
+    card(`Avg PCE (n=${n})`, fmt(av('PCE'),2), '%') +
+    card('Avg FF', fmt(av('FF')*100,2), '%') +
+    card('Avg J<sub>sc</sub>', fmt(av('Jsc'),3), 'mA/cm²') +
+    card('Avg V<sub>oc</sub>', fmt(av('Voc'),4), 'V') +
+    card('Avg P<sub>max</sub>', fmt(av('Pmax'),3), 'mW/cm²');
+}
+
+function metricCardsHTML(r) {
+  return card('PCE', fmt(r.PCE,2), '%', 1) + card('FF', fmt(r.FF*100,2), '%') +
+    card('J<sub>sc</sub>', fmt(r.Jsc,3), 'mA/cm²') + card('V<sub>oc</sub>', fmt(r.Voc,4), 'V') +
+    card('P<sub>max</sub>', fmt(r.Pmax,3), 'mW/cm²') +
+    card('P<sub>max</sub> (absolute)', r.Pmax_W.toExponential(5), `W &nbsp;(area = ${r.area} cm²)`, 1) +
+    card('V<sub>mp</sub>', fmt(r.Vmp,4), 'V') + card('J<sub>mp</sub>', fmt(r.Jmp,3), 'mA/cm²') +
+    card('R<sub>s</sub>', fmt(r.Rs,2), 'Ω·cm²') + card('R<sub>sh</sub>', fmt(r.Rsh,1), 'Ω·cm²');
+}
+
+// Per-curve comparison table (sortable, header variables selectable)
+function renderCompareTable(curves) {
+  const wrap = $('compare-wrap');
+  if (curves.length === 1) { wrap.style.display = 'none'; return; }
+  wrap.style.display = 'block';
+  const vk = FIELDS.filter(k => parsedData.vary[k]);
+  const cons = Object.entries(parsedData.cons).map(([k,v]) => `${k}: ${v}`).join(' &nbsp;·&nbsp; ');
+  $('param-note').innerHTML = (vk.length ? '<strong>Varying between curves:</strong> ' + vk.map(k => `<span class="badge badge-warn">${k}</span> ${parsedData.vary[k].join(', ')}`).join(' &nbsp; ') : 'No header variable changes between curves.') + (cons ? `<br><strong>Constant:</strong> ${cons}` : '') + '<br><span style="color:var(--faint)">Click a column header to sort. Orange cells changed from the row above.</span>';
+  const best = Math.max(...curves.map(c => c.result.PCE));
+  const rows = curves.map(c => { const r = c.result;
+    return {label:c.label, color:c.color, _hl:r.PCE === best, ...c.info, PCE:r.PCE, FF:r.FF*100, Jsc:r.Jsc, Voc:r.Voc, Pmax:r.Pmax, Vmp:r.Vmp, Jmp:r.Jmp, Rs:r.Rs, Rsh:r.Rsh}; });
+  drawTable('compare-box', [labelCol, ...varDefs(), mc('PCE','PCE (%)',2), mc('FF','FF (%)',2), mc('Jsc','J<sub>sc</sub> (mA/cm²)',3), mc('Voc','V<sub>oc</sub> (V)',4),
+    mc('Pmax','P<sub>max</sub> (mW/cm²)',3), mc('Vmp','V<sub>mp</sub> (V)',4), mc('Jmp','J<sub>mp</sub> (mA/cm²)',3), mc('Rs','R<sub>s</sub> (Ω·cm²)',2), mc('Rsh','R<sub>sh</sub> (Ω·cm²)',1)], rows);
+}
+
+
+// ── Dark analysis & diode-model fitting ───────────────────────
+function nelderMead(fn, x0, step, maxIt) {
+  const n = x0.length; let S = [x0.slice()];
+  for (let i = 0; i < n; i++) { const x = x0.slice(); x[i] += step[i]; S.push(x); }
+  let F = S.map(fn);
+  for (let it = 0; it < maxIt; it++) {
+    const o = F.map((_,i)=>i).sort((a,b)=>F[a]-F[b]); S = o.map(i=>S[i]); F = o.map(i=>F[i]);
+    if (Math.abs(F[n] - F[0]) < 1e-13) break;
+    const c = Array(n).fill(0);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) c[j] += S[i][j]/n;
+    const pt = t => c.map((v,j) => v + t*(S[n][j] - v));
+    const xr = pt(-1), fr = fn(xr);
+    if (fr < F[0]) { const xe = pt(-2), fe = fn(xe); if (fe < fr) { S[n] = xe; F[n] = fe; } else { S[n] = xr; F[n] = fr; } }
+    else if (fr < F[n-1]) { S[n] = xr; F[n] = fr; }
+    else {
+      const xc = fr < F[n] ? pt(-0.5) : pt(0.5), fc = fn(xc);
+      if (fc < Math.min(fr, F[n])) { S[n] = xc; F[n] = fc; }
+      else for (let i = 1; i <= n; i++) { S[i] = S[0].map((v,j) => v + 0.5*(S[i][j] - v)); F[i] = fn(S[i]); }
+    }
+  }
+  const b = F.indexOf(Math.min(...F)); return { x: S[b], f: F[b] };
+}
+// Implicit diode equation  J = Σ J0k[exp((V-J·Rs)/(nk·Vt))-1] + (V-J·Rs)/Rsh ; J in mA/cm², Rs, Rsh in Ω·cm². Safeguarded Newton (f is monotone and concave in J).
+function diodeJ(V, diodes, Rs, Rsh, Vt, J) {
+  const R = Rs/1000, G = 1000/Rsh;
+  for (let it = 0; it < 200; it++) {
+    const Vd = V - J*R; let fJ = J - Vd*G, fp = 1 + R*G;
+    for (const d of diodes) { const e = d.J0*Math.exp(Math.min(Vd/(d.n*Vt), 700)); fJ -= e - d.J0; fp += e*R/(d.n*Vt); }
+    const dj = fJ/fp; J -= dj;
+    if (Math.abs(dj) <= 1e-12*Math.max(1e-12, Math.abs(J))) break;
+  }
+  return J;
+}
+function fitModel(pts, Vt, build, x0, step) {
+  const obj = x => {
+    const m = build(x); if (!m) return 1e6;
+    let s = 0, Jp = 0;
+    for (const p of pts) {
+      const J = diodeJ(p.v, m.diodes, m.Rs, m.Rsh, Vt, Jp);
+      if (!(J > 0) || !isFinite(J)) { s += 100; continue; }
+      Jp = J; const r = Math.log10(J) - p.ly; s += r*r;
+    }
+    return s/pts.length;
+  };
+  let x = x0.slice(), res = { x, f: obj(x) };
+  for (let r = 0; r < 4; r++) { res = nelderMead(obj, res.x, step, 700); }
+  const m = build(res.x); if (!m) return null;
+  const my = mean(pts.map(p => p.ly)), sT = pts.reduce((s,p) => s + (p.ly - my)**2, 0);
+  return { x: res.x, m, rms: Math.sqrt(res.f), r2: sT > 0 ? 1 - res.f*pts.length/sT : NaN };
+}
+function curveOf(model, Vgrid, Vt) {
+  let Jp = 0; return Vgrid.map(v => { const J = diodeJ(v, model.diodes, model.Rs, model.Rsh, Vt, Jp); if (J > 0) Jp = J; return J > 0 && isFinite(J) ? J : null; });
+}
+
+function analyzeDark(V_in, J_in, info, opt) {
+  const ix = V_in.map((_,i)=>i).sort((a,b)=>V_in[a]-V_in[b]);
+  const V = ix.map(i=>V_in[i]); let J = ix.map(i=>J_in[i]);
+  const N = V.length;
+  if (J.every(j=>j>=0) || J.every(j=>j<=0)) J = J.map((j,i)=>Math.abs(j)*(V[i]<0?-1:1));
+  else if (J[N-1] < 0) J = J.map(j=>-j);
+  const T = info.Temperature ? (info.Temperature === 'RT' ? 298.15 : parseFloat(info.Temperature)) : opt.T;
+  const Vt = 8.617333e-5 * T;
+  const Vref = V[0] < 0 ? Math.max(0.1, Math.floor(Math.min(-V[0], V[N-1])*10)/10) : NaN;
+  const RR = isNaN(Vref) ? NaN : linearInterp(V,J,Vref) / Math.abs(linearInterp(V,J,-Vref));
+
+  // (1) Sliding-window ln J–V fit (ideal diode region)
+  const fx = [], fy = [];
+  V.forEach((v,i) => { if (v > 0.2 && J[i] > 0) { fx.push(v); fy.push(Math.log(J[i])); } });
+  const w = Math.max(5, Math.floor(fx.length/8));
+  let n = NaN, J0 = NaN, winLo = NaN, winHi = NaN;
+  for (let a = 0; a + w <= fx.length; a++) {
+    const x = fx.slice(a,a+w), y = fy.slice(a,a+w), {slope, intercept} = linearFit(x,y);
+    const my = mean(y), sT = y.reduce((s,v)=>s+(v-my)**2,0), sR = y.reduce((s,v,i)=>s+(v-(intercept+slope*x[i]))**2,0);
+    if (sT > 0 && slope > 0 && 1 - sR/sT >= 0.99 && (isNaN(n) || 1/(slope*Vt) < n)) { n = 1/(slope*Vt); J0 = Math.exp(intercept); winLo = x[0]; winHi = x[w-1]; }
+  }
+  const Rs = N >= 5 ? linearFit(J.slice(-5).map(j=>j/1000), V.slice(-5)).slope : NaN;
+  const sx = [], sy = [];
+  V.forEach((v,i) => { if (v >= -0.25 && v <= 0.1) { sx.push(v); sy.push(J[i]/1000); } });
+  const Rsh = sx.length >= 2 ? 1/linearFit(sx,sy).slope : NaN;
+
+  // Local ideality factor n(V) = (1/Vt) dV/d lnJ  (central differences on J>0 points, V>0)
+  const pos = []; V.forEach((v,i) => { if (v > 0.02 && J[i] > 0) pos.push({ v, j: J[i] }); });
+  const nloc = [];
+  for (let i = 1; i < pos.length - 1; i++) {
+    const dl = Math.log(pos[i+1].j) - Math.log(pos[i-1].j), dv = pos[i+1].v - pos[i-1].v;
+    nloc.push({ v: pos[i].v, j: pos[i].j, Y: dl > 0 ? dv/dl : NaN });
+  }
+  nloc.forEach((p,i) => { const nb = [nloc[i-1], p, nloc[i+1]].filter(q => q && isFinite(q.Y)); p.n = nb.length ? mean(nb.map(q => q.Y))/Vt : NaN; });
+  const nlocPlot = nloc.filter(p => p.n > 0 && p.n < 10);
+
+  // Fit window
+  const vmin = opt.vmin, vmax = isNaN(opt.vmax) ? Infinity : opt.vmax;
+  const pts = []; V.forEach((v,i) => { if (v >= vmin && v <= vmax && J[i] > 0) pts.push({ v, j: J[i], ly: Math.log10(J[i]) }); });
+  const out = { V, J, T, Vt, Vref, RR, n, J0, Rs, Rsh, winLo, winHi, nloc: nlocPlot, vmin, vmax, nfit: pts.length,
+                sd: null, td: null, ch: null, grid: null, curSD: null, curTD: null,
+                sd_n: NaN, sd_J0: NaN, sd_Rs: NaN, sd_Rsh: NaN, sd_rms: NaN, sd_r2: NaN,
+                td_J01: NaN, td_J02: NaN, td_n2: NaN, td_Rs: NaN, td_Rsh: NaN, td_rms: NaN, td_r2: NaN, ch_n: NaN, ch_Rs: NaN };
+
+  // (2) Cheung–Cheung: dV/dlnJ = n·Vt + J·Rs  (upper half of the fit window)
+  const cp = nloc.filter(p => p.v >= vmin && p.v <= vmax && isFinite(p.Y) && p.Y > 0);
+  if (cp.length >= 8) {
+    const hi = cp.slice(Math.floor(cp.length/2));
+    const lf = linearFit(hi.map(p => p.j/1000), hi.map(p => p.Y));
+    if (lf.intercept > 0 && lf.slope > 0) { out.ch_n = lf.intercept/Vt; out.ch_Rs = lf.slope; }
+  }
+
+  if (pts.length >= 8) {
+    const n0 = (isFinite(n) && n > 0.6 && n < 6) ? n : 1.6;
+    const J00 = (isFinite(J0) && J0 > 0) ? J0 : pts[0].j/Math.exp(pts[0].v/(n0*Vt));
+    const l0 = Math.min(-1, Math.max(-24, Math.log10(J00)));
+    const Rs0 = Math.min(500, Math.max(0.2, isFinite(Rs) ? Math.abs(Rs) : 5));
+    const lim = (x, lo, hi) => x >= lo && x <= hi;
+    // Single diode + Rs + Rsh :  x = [log10 J0, n, log10 Rs, log10 Rsh]
+    const bSD = x => (lim(x[0],-30,0) && lim(x[1],0.5,8) && lim(x[2],-2,3.5) && lim(x[3],1,10)) ? { diodes:[{J0:10**x[0], n:x[1]}], Rs:10**x[2], Rsh:10**x[3] } : null;
+    const sdFit = fitModel(pts, Vt, bSD, [l0, n0, Math.log10(Rs0), 5], [0.8, 0.3, 0.4, 1]);
+    if (sdFit) {
+      out.sd = sdFit; out.sd_n = sdFit.x[1]; out.sd_J0 = 10**sdFit.x[0]; out.sd_Rs = 10**sdFit.x[2]; out.sd_Rsh = 10**sdFit.x[3]; out.sd_rms = sdFit.rms; out.sd_r2 = sdFit.r2;
+      // Two diodes (n1 = 1 fixed, n2 free) + Rs + Rsh : x = [log10 J01, log10 J02, n2, log10 Rs, log10 Rsh]
+      const bTD = x => (lim(x[0],-35,0) && lim(x[1],-30,0) && lim(x[2],1.5,4) && lim(x[3],-2,3.5) && lim(x[4],1,10)) ? { diodes:[{J0:10**x[0], n:1},{J0:10**x[1], n:x[2]}], Rs:10**x[3], Rsh:10**x[4] } : null;
+      const tdFit = fitModel(pts, Vt, bTD, [sdFit.x[0]-4, sdFit.x[0]-1, 2, sdFit.x[2], sdFit.x[3]], [1, 1, 0.3, 0.4, 1]);
+      if (tdFit) {
+        out.td = tdFit; out.td_J01 = 10**tdFit.x[0]; out.td_J02 = 10**tdFit.x[1]; out.td_n2 = tdFit.x[2]; out.td_Rs = 10**tdFit.x[3]; out.td_Rsh = 10**tdFit.x[4]; out.td_rms = tdFit.rms; out.td_r2 = tdFit.r2;
+      }
+      const vtop = Math.min(V[N-1], isFinite(vmax) ? vmax : V[N-1]);
+      out.grid = Array.from({length:161}, (_,k) => vtop*k/160);
+      out.curSD = curveOf(sdFit.m, out.grid, Vt);
+      if (out.td) out.curTD = curveOf(out.td.m, out.grid, Vt);
+    }
+  }
+  return out;
+}
+
+// ── Light fit: J = Jph − J0[exp((V+J·Rs)/(n·Vt)) − 1] − (V+J·Rs)/Rsh  (J positive in the power quadrant) ──
+function lightModelJ(V, p, Vt, J) {
+  const R = p.Rs/1000, G = 1000/p.Rsh;
+  for (let it = 0; it < 100; it++) {
+    const Vd = V + J*R, e = p.J0*Math.exp(Math.min(Vd/(p.n*Vt), 700));
+    const dj = (J - p.Jph + e - p.J0 + Vd*G) / (1 + e*R/(p.n*Vt) + R*G); J -= dj;
+    if (Math.abs(dj) < 1e-12*Math.max(1e-9, Math.abs(J))) break;
+  }
+  return J;
+}
+function fitLight(r, Vt) {
+  const pts = []; r.V.forEach((v,i) => { if (v >= -0.3 && v <= 1.05*r.Voc) pts.push({ v, j: r.J_pv[i] }); });
+  if (pts.length < 8) return null;
+  const lim = (x,a,b) => x >= a && x <= b;
+  const build = x => (lim(x[1],-30,-2) && lim(x[2],0.5,6) && lim(x[3],-2,3.5) && lim(x[4],0,7)) ? { Jph:x[0], J0:10**x[1], n:x[2], Rs:10**x[3], Rsh:10**x[4] } : null;
+  const obj = x => { const m = build(x); if (!m) return 1e9; let s = 0, Jp = m.Jph;
+    for (const p of pts) { const J = lightModelJ(p.v, m, Vt, Jp); if (!isFinite(J)) return 1e9; Jp = J; s += (J - p.j)**2; } return s/pts.length; };
+  const n0 = 1.6, Rs0 = Math.min(200, Math.max(0.5, Math.abs(r.Rs) || 3)), Rsh0 = Math.min(1e6, Math.max(100, Math.abs(r.Rsh) || 1e3));
+  const x0 = [r.Jsc, Math.min(-3, Math.max(-29, Math.log10(r.Jsc/Math.exp(r.Voc/(n0*Vt))))), n0, Math.log10(Rs0), Math.log10(Rsh0)];
+  let res = { x:x0, f:obj(x0) };
+  for (let k = 0; k < 4; k++) res = nelderMead(obj, res.x, [0.02*r.Jsc, 0.7, 0.25, 0.3, 0.7], 800);
+  const m = build(res.x); if (!m) return null;
+  const my = mean(pts.map(p => p.j)), sT = pts.reduce((s,p) => s + (p.j - my)**2, 0);
+  const v0 = pts[0].v, v1 = pts[pts.length-1].v, grid = Array.from({length:161}, (_,k) => v0 + (v1 - v0)*k/160);
+  let Jp = m.Jph; const cur = grid.map(v => (Jp = lightModelJ(v, m, Vt, Jp)));
+  return { ...m, rms:Math.sqrt(res.f), r2:sT > 0 ? 1 - res.f*pts.length/sT : NaN, grid, cur };
+}
+let lastLfit = [];
+function renderLightFit(curves) {
+  const rows = curves.map(c => {
+    const T = c.info.Temperature ? (c.info.Temperature === 'RT' ? 298.15 : parseFloat(c.info.Temperature)) : (parseFloat($('temp-input').value) || 298.15);
+    const f = fitLight(c.result, 8.617333e-5*T);
+    return { label:c.label, plot:c.plot, color:c.color, f, r:c.result, ...c.info, ...(f ? { Jph:f.Jph, J0:f.J0, n:f.n, Rs:f.Rs, Rsh:f.Rsh, rms:f.rms, r2:f.r2 } : {}) };
+  });
+  lastLfit = rows;
+  drawTable('lfit-box', [labelCol, ...varDefs(), mc('Jph','J<sub>ph</sub> (mA/cm²)',3), {k:'J0', h:'J<sub>0</sub> (mA/cm²)', f:r => sci(r.J0)}, mc('n','n',2),
+    mc('Rs','R<sub>s</sub> (Ω·cm²)',2), mc('Rsh','R<sub>sh</sub> (Ω·cm²)',1), mc('rms','rms (mA/cm²)',3), mc('r2','R²',5)], rows);
+  $('lfit-select').innerHTML = rows.map((r,i) => r.f ? `<option value="${i}">${r.plot}</option>` : '').join('');
+  plotLightFit();
+}
+function plotLightFit() {
+  const r = lastLfit[+$('lfit-select').value]; if (!r || !r.f) return;
+  const t = thm();
+  Plotly.newPlot('lfit-chart', [
+    { x:r.r.V, y:r.r.J_pv.map(j => -j), type:'scatter', mode:'markers', name:'Data', marker:{size:5, color:t.tc, opacity:0.7} },
+    { x:r.f.grid, y:r.f.cur.map(j => -j), type:'scatter', mode:'lines', name:`Fit: n=${fmt(r.n,2)}, Rs=${fmt(r.Rs,2)}, Rsh=${fmt(r.Rsh,0)}`, line:{color:r.color, width:2.5} }],
+    { paper_bgcolor:t.bg, plot_bgcolor:t.bg, margin:{l:60, r:20, t:20, b:50}, font:{family:'Satoshi,sans-serif', color:t.tc, size:12}, legend:{bgcolor:'transparent'}, title:{text:r.plot},
+      xaxis:{title:'Voltage (V)', gridcolor:t.grid, range:[Math.min(...r.f.grid), Math.max(...r.f.grid)]},
+      yaxis:{title:'J (mA/cm²)', gridcolor:t.grid, zerolinecolor:t.grid, range:[-1.3*r.r.Jsc, 0.4*r.r.Jsc]} },
+    { responsive:true, displayModeBar:'hover', displaylogo:false });
+}
+$('lfit-select').addEventListener('change', plotLightFit);
+
+// ── Hysteresis (pairs F/R light curves) ───────────────────────
+function areaJV(r, upto) {
+  const K = 400; let s = 0;
+  for (let k = 0; k < K; k++) { const v0 = upto*k/K, v1 = upto*(k+1)/K; s += 0.5*(linearInterp(r.V, r.J_pv, v0) + linearInterp(r.V, r.J_pv, v1))*(v1 - v0); }
+  return s;
+}
+function computeHysteresis(curves) {
+  const g = {};
+  curves.forEach(c => { if (!c.group) return; (g[c.group] = g[c.group] || { label: c.label.replace(/ [FR](?= ·|$)/, '').replace(/ [FR]$/, ''), info: c.info, color: c.color })[c.scan] = g[c.group][c.scan] || c; });
+  return Object.entries(g).filter(([,x]) => x.F && x.R).map(([key, x]) => {
+    const f = x.F.result, r = x.R.result, v08 = 0.8*r.Voc;
+    const jr = linearInterp(r.V, r.J_pv, v08), jf = linearInterp(f.V, f.J_pv, v08);
+    const Ar = areaJV(r, r.Voc), Af = areaJV(f, r.Voc);
+    return { key, label: x.label, plotL: plotLabel(Object.assign({}, x.info, { Scan:'' }), x.label), color: x.color, ...x.info, Fc: x.F, Rc: x.R,
+      PCEf: f.PCE, PCEr: r.PCE, HI: (r.PCE - f.PCE)/r.PCE*100, HI2: (r.PCE - f.PCE)/(r.PCE + f.PCE)*100,
+      HI08: (jr - jf)/jr*100, HIA: (Ar - Af)/Ar*100,
+      dVoc: (r.Voc - f.Voc)*1000, dJsc: r.Jsc - f.Jsc, dFF: (r.FF - f.FF)*100, FFf: f.FF*100, FFr: r.FF*100 };
+  });
+}
+function renderHysteresis(curves) {
+  const rows = computeHysteresis(curves); lastHyst = rows;
+  $('hy-wrap').style.display = 'block';
+  if (!rows.length) {
+    const n = s => curves.filter(c => c.scan === s).length;
+    $('hy-sum').innerHTML = `<strong>No Forward/Reverse pair found.</strong> Light curves: ${curves.length} (Forward ${n('F')}, Reverse ${n('R')}). Pairs need the same Pixel / Temperature / Spectrum / Sun / Range / File with opposite scan directions — set <em>Scan</em> or <em>Pair group</em> manually in the curve assignment table.`;
+    $('hy-box').innerHTML = ''; $('hy-select').innerHTML = ''; try { Plotly.purge($('hy-chart')); } catch (e) {}
+    return;
+  }
+  drawTable('hy-box', [labelCol, ...varDefs().filter(d => d.k !== 'Scan'),
+    mc('PCEf','PCE F (%)',2), mc('PCEr','PCE R (%)',2), mc('HI','HI = (R−F)/R (%)',1), mc('HI2','(R−F)/(R+F) (%)',1),
+    mc('HI08','HI @0.8V<sub>oc</sub> (%)',1), mc('HIA','HI area (%)',1), mc('dVoc','ΔV<sub>oc</sub> R−F (mV)',1), mc('dJsc','ΔJ<sub>sc</sub> R−F',3), mc('dFF','ΔFF R−F (%)',2)], rows);
+  const hi = rows.map(r => r.HI);
+  $('hy-sum').innerHTML = `${rows.length} F/R pair(s) · mean HI = <strong>${fmt(mean(hi),2)} %</strong>${rows.length > 1 ? ` ± ${fmt(sd(hi),2)} (s.d.)` : ''} · range ${fmt(Math.min(...hi),1)} … ${fmt(Math.max(...hi),1)} %`;
+  $('hy-select').innerHTML = rows.map((r,i) => `<option value="${i}">${r.plotL}</option>`).join('');
+  $('hy-select').onchange = () => plotHyst(rows[+$('hy-select').value]);
+  plotHyst(rows[0]);
+}
+function thm() {
+  const d = document.documentElement.getAttribute('data-theme') === 'dark';
+  return { bg: d ? '#1c1b19' : '#f9f8f5', grid: d ? '#393836' : '#d4d1ca', tc: d ? '#cdccca' : '#28251d' };
+}
+function plotHyst(row) {
+  const t = thm(), tr = [['F', row.Fc, '#4f98a3'], ['R', row.Rc, '#e2596b']].map(([s,c,col]) => ({ x: c.result.V, y: c.result.J_pv.map(j => -j), type:'scatter', mode:'lines+markers', name:(s === 'F' ? 'Forward' : 'Reverse') + ` (PCE ${fmt(c.result.PCE,2)} %)`, line:{color:col, width:2}, marker:{size:4} }));
+  const mj = Math.max(row.Fc.result.Jsc, row.Rc.result.Jsc);
+  Plotly.newPlot('hy-chart', tr, { paper_bgcolor:t.bg, plot_bgcolor:t.bg, margin:{l:55,r:20,t:20,b:50}, font:{family:'Satoshi,sans-serif', color:t.tc, size:12},
+    xaxis:{title:'Voltage (V)', gridcolor:t.grid, zerolinecolor:t.grid}, yaxis:{title:'J (mA/cm²)', gridcolor:t.grid, zerolinecolor:t.grid, range:$('zoom-input').checked ? [-1.3*mj, 0.4*mj] : null}, legend:{bgcolor:'transparent'}, title:{text:row.plotL} },
+    { responsive:true, displayModeBar:'hover', displaylogo:false });
+}
+
+// ── Per-file summary (multi-file) ─────────────────────────────
+function renderFileSummary(curves, darks) {
+  const names = [...new Set([...curves, ...darks].map(c => c.file))];
+  $('file-wrap').style.display = names.length > 1 ? 'block' : 'none';
+  if (names.length < 2) return;
+  const rows = names.map(nm => {
+    const cs = curves.filter(c => c.file === nm), hs = lastHyst.filter(h => h.Fc.file === nm);
+    const best = cs.length ? cs.reduce((a,b) => b.result.PCE > a.result.PCE ? b : a) : null;
+    return { label: nm, color: (cs[0] || darks.find(d => d.file === nm)).color, nL: cs.length, nD: darks.filter(d => d.file === nm).length,
+      avgPCE: mean(cs.map(c => c.result.PCE)), bestPCE: best ? best.result.PCE : NaN, avgFF: mean(cs.map(c => c.result.FF*100)),
+      avgJsc: mean(cs.map(c => c.result.Jsc)), avgVoc: mean(cs.map(c => c.result.Voc)), avgHI: mean(hs.map(h => h.HI)),
+      avgn: mean(darks.filter(d => d.file === nm).map(d => d.result.sd_n)) };
+  });
+  drawTable('file-box', [labelCol, {k:'nL', h:'Light', f:r=>r.nL}, {k:'nD', h:'Dark', f:r=>r.nD}, mc('avgPCE','Avg PCE (%)',2), mc('bestPCE','Best PCE (%)',2), mc('avgFF','Avg FF (%)',2),
+    mc('avgJsc','Avg J<sub>sc</sub>',3), mc('avgVoc','Avg V<sub>oc</sub>',4), mc('avgHI','Avg HI (%)',1), mc('avgn','Avg n (dark, 1-diode)',2)], rows);
+}
+
+// ── Dark rendering ────────────────────────────────────────────
+function renderDark(darks) {
+  const rows = darks.map(d => ({ label:d.label, color:d.color, ...d.info, ...d.result }));
+  drawTable('dark-box', [labelCol, ...varDefs(), {k:'RR', h:'RR @ ±V<sub>ref</sub>', f:r => `${sci(r.RR,1)}${isNaN(r.Vref) ? '' : ' @ ±' + r.Vref.toFixed(1) + ' V'}`},
+    mc('n','n (ln J window)',2), {k:'J0', h:'J<sub>0</sub> window (mA/cm²)', f:r => sci(r.J0)}, mc('Rs','R<sub>s</sub> (Ω·cm²)',2), mc('Rsh','R<sub>sh</sub> (Ω·cm²)',1)], rows);
+  drawTable('dfit-box', [labelCol, ...varDefs(),
+    mc('sd_n','n',2), {k:'sd_J0', h:'J<sub>0</sub> (mA/cm²)', f:r => sci(r.sd_J0)}, mc('sd_Rs','R<sub>s</sub>',2), {k:'sd_Rsh', h:'R<sub>sh</sub>', f:r => sci(r.sd_Rsh,1)}, mc('sd_rms','rms (dec)',3),
+    {k:'td_J01', h:'J<sub>01</sub> (n=1)', f:r => sci(r.td_J01)}, {k:'td_J02', h:'J<sub>02</sub>', f:r => sci(r.td_J02)}, mc('td_n2','n<sub>2</sub>',2), mc('td_Rs','R<sub>s</sub> (2D)',2), mc('td_rms','rms (dec)',3),
+    mc('ch_n','n (Cheung)',2), mc('ch_Rs','R<sub>s</sub> (Cheung)',2)], rows);
+  $('dark-select').innerHTML = darks.map((d,i) => `<option value="${i}">${d.plot}</option>`).join('');
+  $('dark-select').onchange = () => plotDarkFit(darks[+$('dark-select').value]);
+  plotDarkAll(darks);
+  plotDarkFit(darks[0]);
+}
+function plotDarkAll(darks) {
+  renderMulti('dark-chart', visible(darks), (sub, div, ttl) => { const t = thm();
+    Plotly.newPlot(div, sub.map(d => ({ x:d.result.V, y:d.result.J.map(j => Math.abs(j) || null), type:'scatter', mode:'lines', name:d.plot, line:{color:d.color, width:2} })),
+      { title:{text:ttl}, paper_bgcolor:t.bg, plot_bgcolor:t.bg, font:{family:'Satoshi,sans-serif', color:t.tc, size:12},
+        xaxis:{title:'Voltage (V)', gridcolor:t.grid}, yaxis:{title:'|J| (mA/cm²)', type:'log', gridcolor:t.grid}, legend:{bgcolor:'transparent'} },
+      { responsive:true, displayModeBar:'hover', displaylogo:false }); });
+}
+function plotDarkFit(d) {
+  const r = d.result, t = thm();
+  const base = { paper_bgcolor:t.bg, plot_bgcolor:t.bg, margin:{l:60, r:20, t:20, b:50}, font:{family:'Satoshi,sans-serif', color:t.tc, size:12}, legend:{bgcolor:'transparent'}, title:{text:d.plot} };
+  const tr = [{ x:r.V, y:r.J.map(j => j > 0 ? j : null), type:'scatter', mode:'markers', name:'Data (J>0)', marker:{size:5, color:t.tc, opacity:0.7} }];
+  if (r.curSD) tr.push({ x:r.grid, y:r.curSD, type:'scatter', mode:'lines', name:`1-diode: n=${fmt(r.sd_n,2)}, J0=${sci(r.sd_J0)}`, line:{color:'#4f98a3', width:2.5} });
+  if (r.curTD) tr.push({ x:r.grid, y:r.curTD, type:'scatter', mode:'lines', name:`2-diode: n2=${fmt(r.td_n2,2)}`, line:{color:'#fdab43', width:2.5, dash:'dash'} });
+  if (isFinite(r.J0) && isFinite(r.n)) { const xs = [r.winLo, r.winHi]; tr.push({ x:xs, y:xs.map(v => r.J0*Math.exp(v/(r.n*r.Vt))), type:'scatter', mode:'lines', name:`ln J window: n=${fmt(r.n,2)}`, line:{color:'#e2596b', width:4, dash:'dot'} }); }
+  const shapes = isFinite(r.vmin) ? [{ type:'line', x0:r.vmin, x1:r.vmin, yref:'paper', y0:0, y1:1, line:{color:t.grid, dash:'dot'} }] : [];
+  Plotly.newPlot('dark-fit-chart', tr, { ...base, shapes, xaxis:{title:'Voltage (V)', gridcolor:t.grid}, yaxis:{title:'J (mA/cm²)', type:'log', gridcolor:t.grid} }, { responsive:true, displayModeBar:'hover', displaylogo:false });
+  const nt = [{ x:r.nloc.map(p => p.v), y:r.nloc.map(p => p.n), type:'scatter', mode:'lines+markers', name:'n(V)', marker:{size:4}, line:{color:'#a25fd6'} }];
+  Plotly.newPlot('dark-n-chart', nt, { ...base, shapes:[1,2].map(y => ({ type:'line', xref:'paper', x0:0, x1:1, y0:y, y1:y, line:{color:t.grid, dash:'dot'} })),
+    xaxis:{title:'Voltage (V)', gridcolor:t.grid}, yaxis:{title:'Local ideality factor n', gridcolor:t.grid, range:[0, 6]} }, { responsive:true, displayModeBar:'hover', displaylogo:false });
+}
+
+// ── Render results ────────────────────────────────────────────
+function renderResults(curves, darks, Pin) {
+  lastCurves = curves; lastDarks = darks;
+  buildVarPick(); buildVisPick(curves, darks);
+  $('light-block').style.display = curves.length ? 'flex' : 'none';
+  $('dark-block').style.display = darks.length ? 'flex' : 'none';
+  lastHyst = [];
+  if (curves.length) {
+    renderSummaryMetrics(curves); renderCompareTable(curves); renderHysteresis(curves);
+    renderChart(curves, 'jv-chart', 'pv'); renderChart(curves, 'jv-chart2', 'std'); renderDetailSelect(curves); renderLightFit(curves);
+  } else $('hy-wrap').style.display = 'none';
+  renderFileSummary(curves, darks);
+  if (darks.length) renderDark(darks);
+  renderMethodNote(curves, darks, Pin);
+}
+function buildVarPick() {
+  const keys = FIELDS.filter(k => parsedData.vary[k] || parsedData.cons[k]);
+  $('var-list').innerHTML = keys.map(k => `<label class="check-item"><input type="checkbox" class="var-check" value="${k}"${parsedData.vary[k] ? ' checked' : ''}> ${k}${parsedData.vary[k] ? ' (varies)' : ''}</label>`).join('') || '<span style="color:var(--faint);font-size:0.8rem">No variables found in header</span>';
+  document.querySelectorAll('.var-check').forEach(c => c.onchange = () => {
+    if (lastCurves.length) { renderCompareTable(lastCurves); renderHysteresis(lastCurves); renderFileSummary(lastCurves, lastDarks); }
+    if (lastDarks.length) renderDark(lastDarks);
+  });
+}
+const varCols = () => Array.from(document.querySelectorAll('.var-check:checked')).map(c => c.value);
+
+$('csv-btn').addEventListener('click', () => {
+  const line = a => a.map(x => `"${x ?? ''}"`).join(',');
+  const f = c => FIELDS.map(k => c.info[k] || '');
+  const out = [line(['Type','Curve',...FIELDS,'PCE_%','FF_%','Jsc_mA/cm2','Voc_V','Pmax_mW/cm2','Vmp_V','Jmp_mA/cm2','Rs_ohm.cm2','Rsh_ohm.cm2',
+    'RR','n_window','J0_window_mA/cm2','n_1diode','J0_1diode','Rs_1diode','Rsh_1diode','rms_1diode_dec','J01_2diode','J02_2diode','n2_2diode','Rs_2diode','Rsh_2diode','rms_2diode_dec','n_Cheung','Rs_Cheung'])];
+  const blank = n => Array(n).fill('');
+  lastCurves.forEach(c => { const r = c.result; out.push(line(['Light', c.label, ...f(c), r.PCE, r.FF*100, r.Jsc, r.Voc, r.Pmax, r.Vmp, r.Jmp, r.Rs, r.Rsh, ...blank(16)])); });
+  lastDarks.forEach(d => { const r = d.result; out.push(line(['Dark', d.label, ...f(d), ...blank(9), r.Rs, r.Rsh, r.RR, r.n, r.J0, r.sd_n, r.sd_J0, r.sd_Rs, r.sd_Rsh, r.sd_rms, r.td_J01, r.td_J02, r.td_n2, r.td_Rs, r.td_Rsh, r.td_rms, r.ch_n, r.ch_Rs])); });
+  if (lastHyst.length) {
+    out.push(''); out.push(line(['Hysteresis','Pair','PCE_F_%','PCE_R_%','HI_(R-F)/R_%','HI_(R-F)/(R+F)_%','HI_0.8Voc_%','HI_area_%','dVoc_mV','dJsc_mA/cm2','dFF_%']));
+    lastHyst.forEach(h => out.push(line(['Hysteresis', h.label, h.PCEf, h.PCEr, h.HI, h.HI2, h.HI08, h.HIA, h.dVoc, h.dJsc, h.dFF])));
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([out.join('\n')], {type:'text/csv'})); a.download = 'jv_results_v8.csv'; a.click();
+});
+
+function renderMethodNote(curves, darks, Pin) {
+  const r = curves.length ? curves[0].result : {usePositive:false};
+  $('method-note').innerHTML = `
+    <strong>Method notes (v8):</strong><br>
+    • <strong>Multiple files</strong>: every file is parsed with its own column selection (choose the file in the picker); all curves are analysed together, and the "Curve assignment" table lets you override Light/Dark, F/R and the hysteresis pairing for any curve.<br>
+    • <strong>Auto detection</strong>: Dark/Light and F/R come from the header name when present; otherwise Dark = |J(0 V)| &lt; 2 % of max|J| and F/R = voltage sweep direction (a single column that sweeps up and back is split into F and R halves). F/R curves pair by identical header fields, by split origin, or by consecutive opposite-scan columns.<br>
+    • J<sub>sc</sub>: interpolation of J at 0 V. V<sub>oc</sub>: interpolation across J = 0. P<sub>max</sub>, V<sub>mp</sub>, J<sub>mp</sub>: cubic spline in the power quadrant, 2000-point grid. FF = P<sub>max</sub>/(J<sub>sc</sub>V<sub>oc</sub>). PCE = P<sub>max</sub>/P<sub>in</sub> (P<sub>in</sub> = ${Pin} mW/cm²).<br>
+    • R<sub>s</sub> = |ΔV/ΔJ| at J≈0; R<sub>sh</sub> = −1/(dJ/dV) over −0.25…0.1 V. Sign convention in use: J <strong>${r.usePositive ? 'positive' : 'negative'}</strong> at J<sub>sc</sub>.<br>
+    • <strong>Hysteresis</strong>: HI = (PCE<sub>R</sub> − PCE<sub>F</sub>)/PCE<sub>R</sub>; also (R−F)/(R+F), HI at 0.8 V<sub>oc</sub> = (J<sub>R</sub> − J<sub>F</sub>)/J<sub>R</sub>, and HI<sub>area</sub> from ∫<sub>0</sub><sup>Voc,R</sup> J dV, plus ΔV<sub>oc</sub>, ΔJ<sub>sc</sub>, ΔFF.<br>
+    • <strong>Dark ln J window</strong>: sliding linear fit of ln J vs V (V &gt; 0.2 V, R² ≥ 0.99, lowest n kept); n = 1/(slope·kT/q), J<sub>0</sub> = exp(intercept).<br>
+    • <strong>1-diode model</strong>: J = J<sub>0</sub>[exp((V−JR<sub>s</sub>)/(nkT/q)) − 1] + (V−JR<sub>s</sub>)/R<sub>sh</sub>, solved implicitly (Newton) and fitted by Nelder–Mead on log<sub>10</sub>J residuals for J &gt; 0 inside the fit window (V<sub>min</sub>/V<sub>max</sub> inputs). <strong>2-diode model</strong>: adds a second diode, first n fixed at 1, n<sub>2</sub> free in 1.5–4. <strong>Cheung</strong>: dV/dlnJ = n·kT/q + J·R<sub>s</sub> on the upper half of the window. rms = RMS error in decades of J. kT/q uses the header temperature (K), else the Temperature input.<br>
+    • Two-diode parameters can be strongly correlated; compare rms between models before trusting J<sub>01</sub>/J<sub>02</sub>.<br>
+    • <strong>Pairing for hysteresis</strong>: Forward and Reverse light curves are paired when every header variable except scan direction matches; if one scan is left alone, Date / Sample / Stage are relaxed (Pixel, Temperature, Spectrum, Sun, Range, File must still match). Unpaired curves are reported under the Hysteresis heading.<br>
+    • <strong>Plot controls</strong>: “Visible curves” hides or shows curves in the plots; the split selector decouples the J–V plots into one panel per Pixel / Scan / Temperature / … ; every plot title lists the varying and constant header variables and legends carry the varying ones.<br>
+    • <strong>Light fit (1-diode)</strong>: J = J<sub>ph</sub> − J<sub>0</sub>[exp((V + J·R<sub>s</sub>)/(n·kT/q)) − 1] − (V + J·R<sub>s</sub>)/R<sub>sh</sub>, J positive in the power quadrant, solved implicitly (Newton) and fitted by Nelder–Mead (4 restarts) on J (mA/cm²) over −0.3 V … 1.05·V<sub>oc</sub>; start values J<sub>sc</sub>, n = 1.6, R<sub>s</sub>/R<sub>sh</sub> from the metrics above; limits n 0.5–6, R<sub>s</sub> 0.01–3000, R<sub>sh</sub> 1–10<sup>7</sup> Ω·cm². rms = RMS error in mA/cm². kT/q uses the header temperature, else the T input. J<sub>ph</sub>, J<sub>0</sub>, n and R<sub>s</sub> are correlated; compare J<sub>ph</sub> with J<sub>sc</sub> and use the rms as a quality check.<br>
+    <em style="color:var(--faint)">⚠ Accuracy depends on data point density near V<sub>oc</sub>, the MPP region and the dark forward-bias range.</em>`;
+}
+// J–V chart. 'pv': J positive + power (as v5). 'std': -J_pv, negative -> positive, no power.
+function renderChart(curves, id, mode) { renderMulti(id, visible(curves), (sub, div, ttl) => drawJV(sub, div, mode, ttl)); }
+function drawJV(curves, id, mode, ttl) {
+  const pv = mode === 'pv', s = pv ? 1 : -1;
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const bgColor = isDark ? '#1c1b19' : '#f9f8f5', gridColor = isDark ? '#393836' : '#d4d1ca', textColor = isDark ? '#cdccca' : '#28251d';
+  const traces = [], annotations = [], one = curves.length === 1;
+  curves.forEach(c => {
+    const r = c.result;
+    traces.push({ x: r.V, y: r.J_pv.map(j => s*j), type:'scatter', mode: one ? 'markers+lines' : 'lines', name: `${c.plot} (J)`,
+      marker:{size:5, color:c.color}, line:{color:c.color, width:2}, yaxis:'y', legendgroup:c.plot });
+    if (pv) traces.push({ x: r.Vplot, y: r.Pplot, type:'scatter', mode:'lines', name:`${c.plot} (P)`,
+      line:{color:c.color, width:1.5, dash:'dot'}, yaxis:'y2', legendgroup:c.plot, showlegend: one });
+    if (one) {
+      annotations.push(
+        {x:r.Voc, y:0, xref:'x', yref:'y', text:'V<sub>oc</sub>', showarrow:true, arrowhead:2, ax:20, ay:-30, font:{color:textColor,size:11}},
+        {x:0, y:s*r.Jsc, xref:'x', yref:'y', text:'J<sub>sc</sub>', showarrow:true, arrowhead:2, ax:30, ay:0, font:{color:textColor,size:11}});
+      if (pv) annotations.push({x:r.Vmp, y:r.Pmax, xref:'x', yref:'y2', text:'MPP', showarrow:true, arrowhead:2, ax:30, ay:-20, font:{color:c.color,size:11}});
+    }
+  });
+  const layout = { title:{text:ttl || ''}, paper_bgcolor:bgColor, plot_bgcolor:bgColor, margin:{l:55, r:pv ? 55 : 20, t:20, b:50},
+    font:{family:'Satoshi,sans-serif', color:textColor, size:12},
+    xaxis:{title:'Voltage (V)', gridcolor:gridColor, zerolinecolor:gridColor, zeroline:true},
+    yaxis:{title:'J (mA/cm²)', gridcolor:gridColor, zerolinecolor:gridColor},
+    legend:{bgcolor:'transparent', bordercolor:'transparent'}, annotations };
+  if (pv) layout.yaxis2 = {title:'Power (mW/cm²)', overlaying:'y', side:'right', showgrid:false, rangemode:'tozero'};
+  if ($('zoom-input').checked) {
+    const mj = Math.max(...curves.map(c => c.result.Jsc));
+    layout.yaxis.range = pv ? [-0.4*mj, 1.3*mj] : [-1.3*mj, 0.4*mj];
+    if (pv) layout.yaxis2.range = [0, 1.15*Math.max(...curves.map(c => Math.max(...c.result.Pplot)))];
+  }
+  Plotly.newPlot(id, traces, layout, {responsive:true, displayModeBar:'hover', displaylogo:false});
+}
+
+// Curve selector + detail table
+function renderDetailSelect(curves) {
+  const sel = document.getElementById('detail-select');
+  sel.innerHTML = curves.map((c,i) => `<option value="${i}">${c.label}</option>`).join('');
+  sel.onchange = () => fillDetailTable(curves[parseInt(sel.value)].result);
+  fillDetailTable(curves[0].result);
+}
+
+function fillDetailTable(r) {
+  const tbody = document.getElementById('data-tbody');
+  tbody.innerHTML = '';
+  r.V.forEach((v,i) => {
+    const jp = r.J_pv[i], j = -jp;
+    const p = (v > 0 && jp > 0) ? (v*jp).toFixed(4) : '—';
+    tbody.innerHTML += `<tr>
+      <td>${i+1}</td>
+      <td>${v.toFixed(5)}</td>
+      <td>${j.toFixed(5)}</td>
+      <td>${Math.abs(j).toFixed(5)}</td>
+      <td>${p}</td>
+    </tr>`;
+  });
+}
+
+
+</script>
+</body>
+</html>
